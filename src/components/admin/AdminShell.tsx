@@ -108,9 +108,9 @@ function AdminShellLayout({
   }, [menuOpen]);
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-[#F4F4F5] text-tarto-ink">
+    <div className="fixed inset-0 flex h-dvh overflow-hidden overscroll-none bg-[#F4F4F5] text-tarto-ink">
       <AdminSessionGuard />
-      <aside className="hidden h-full w-[260px] shrink-0 flex-col overflow-y-auto border-r border-[#E8E8E8] bg-[#FAFAFA] lg:flex">
+      <aside className="hidden h-full w-[260px] shrink-0 flex-col overflow-y-auto overscroll-none border-r border-[#E8E8E8] bg-[#FAFAFA] lg:flex">
         <SidebarContent role={role} notifications={notifications} />
       </aside>
 
@@ -122,7 +122,7 @@ function AdminShellLayout({
             aria-label="Close menu"
             onClick={() => setMenuOpen(false)}
           />
-          <aside className="relative flex h-full w-[min(280px,88vw)] flex-col overflow-y-auto bg-[#FAFAFA] shadow-2xl">
+          <aside className="relative flex h-full w-[min(280px,88vw)] flex-col overflow-y-auto overscroll-none bg-[#FAFAFA] shadow-2xl">
             <SidebarContent
               role={role}
               notifications={notifications}
@@ -132,7 +132,7 @@ function AdminShellLayout({
         </div>
       ) : null}
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden bg-[#F4F4F5]">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-none bg-[#F4F4F5]">
         <header className="sticky top-0 z-20 border-b border-[#E8E8E8] bg-white/95 backdrop-blur">
           <div className="flex items-center gap-2 px-3 py-3 sm:gap-3 sm:px-6 lg:px-8">
             <button

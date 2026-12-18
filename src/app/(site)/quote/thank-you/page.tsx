@@ -1,3 +1,4 @@
+import { requestItemsSummary } from "@/lib/request-basket";
 import type { Metadata } from "next";
 import WhatsAppIcon from "@/components/WhatsAppIcon";
 import { ButtonLink, buttonClasses } from "@/components/ui/Button";
@@ -30,6 +31,7 @@ async function getQuoteSummary(id: string | undefined) {
       where: { id },
       select: {
         id: true,
+        items: { orderBy: { position: "asc" } },
         name: true,
         cakeName: true,
         size: true,
@@ -74,7 +76,7 @@ export default async function QuoteThankYouPage({ searchParams }: Props) {
 
   const rows = order
     ? [
-        ["Cake", order.cakeName],
+        ["Cakes", order.items.length ? requestItemsSummary(order.items) : order.cakeName],
         ["Occasion", occasion],
         ["Size", order.size],
         ["Flavour", order.flavor],
@@ -98,7 +100,7 @@ export default async function QuoteThankYouPage({ searchParams }: Props) {
       ? buildWhatsAppOrderMessage({
           reference: reference ?? undefined,
           customerName: order.name,
-          cake: order.cakeName ?? undefined,
+          cake: order.items.length ? requestItemsSummary(order.items) : order.cakeName ?? undefined,
           occasion,
           size: order.size ?? undefined,
           flavor: order.flavor ?? undefined,

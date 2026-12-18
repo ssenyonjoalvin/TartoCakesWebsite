@@ -46,22 +46,32 @@ function CopyField({ label, value }: CopyFieldProps) {
   );
 }
 
+/** Full-width embedded map (bottom row of the contact page). */
 export default function LocationMap() {
-  const copyableAddress = getCopyableAddress();
-  const copyableCoordinates = getCopyableCoordinates();
-
   return (
     <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
       <iframe
         title="Tarto Cakes UG location"
         src={contactInfo.mapEmbedUrl}
-        className="aspect-[4/3] w-full border-0"
+        className="block h-[360px] w-full border-0 sm:h-[440px] lg:h-[520px]"
         loading="lazy"
         referrerPolicy="no-referrer-when-downgrade"
         allowFullScreen
       />
-      <div className="border-t border-tarto-ink/10 p-4 sm:p-5">
-        <p className="text-base font-bold text-tarto-ink">
+    </div>
+  );
+}
+
+/** Address text, copy-to-clipboard fields and Google Maps link (top row). */
+export function LocationDetails() {
+  const copyableAddress = getCopyableAddress();
+  const copyableCoordinates = getCopyableCoordinates();
+
+  return (
+    <div className="h-full rounded-2xl bg-white shadow-sm">
+      <div className="p-6">
+        <h2 className="text-xl font-bold text-tarto-ink">Find Us</h2>
+        <p className="mt-5 text-base font-bold text-tarto-ink">
           {contactInfo.businessName}
         </p>
         <p className="mt-1 text-sm text-tarto-ink/75">

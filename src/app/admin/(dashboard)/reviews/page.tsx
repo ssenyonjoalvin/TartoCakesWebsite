@@ -15,7 +15,13 @@ const tones = [
   "bg-[#8B6B4A]",
 ];
 
-export default async function AdminReviewsPage() {
+export default async function AdminReviewsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ record?: string | string[]; visit?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const recordId = typeof params.record === "string" ? params.record : undefined;
   const [rows, pending, approved, hidden] = await Promise.all([
     prisma.cakeReview.findMany({
       orderBy: { createdAt: "desc" },
@@ -47,6 +53,8 @@ export default async function AdminReviewsPage() {
 
   return (
     <ReviewManager
+      key={`${recordId ?? ""}:${typeof params.visit === "string" ? params.visit : ""}`}
+      recordId={recordId}
       reviews={reviews}
       stats={{ pending, approved, hidden }}
     />

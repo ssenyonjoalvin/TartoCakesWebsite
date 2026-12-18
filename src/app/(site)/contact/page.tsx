@@ -1,75 +1,20 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
-import ContactForm from "@/components/ContactForm";
 import JsonLd from "@/components/JsonLd";
 import { bakeryJsonLd } from "@/lib/structured-data";
-import LocationMap from "@/components/LocationMap";
+import LocationMap, { LocationDetails } from "@/components/LocationMap";
 import SocialIcons from "@/components/SocialIcons";
 import { contactInfo, formatPhone, phoneHref } from "@/data/contact";
-import { getPublishedCakes } from "@/lib/public-cakes";
-import { prisma } from "@/lib/prisma";
 import { getSiteSettings } from "@/lib/site-settings";
 
 export const metadata: Metadata = {
   title: "Contact",
   alternates: { canonical: "/contact" },
   description:
-    "Request a custom cake quote from Tarto Cakes UG. Call, email, or visit us at Pelican House, Stella — Najjanankumbi.",
+    "Contact Tarto Cakes UG. Call, email, or visit us at Pelican House, Stella — Najjanankumbi.",
 };
 
-async function getCakeOptions() {
-  const cakes = await getPublishedCakes();
-  return cakes.map((cake) => ({ name: cake.name, slug: cake.slug }));
-}
-
-async function getOccasionOptions() {
-  try {
-    const rows = await prisma.occasion.findMany({
-      where: { active: true },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true },
-    });
-    return rows;
-  } catch {
-    return [];
-  }
-}
-
-async function getSizeOptions() {
-  try {
-    const rows = await prisma.cakeSize.findMany({
-      where: { active: true },
-      orderBy: { name: "asc" },
-      select: { name: true },
-    });
-    return rows.map((row) => row.name);
-  } catch {
-    return [];
-  }
-}
-
-async function getFlavorOptions() {
-  try {
-    const rows = await prisma.cakeFlavor.findMany({
-      where: { active: true },
-      orderBy: { name: "asc" },
-      select: { name: true },
-    });
-    return rows.map((row) => row.name);
-  } catch {
-    return [];
-  }
-}
-
 export default async function ContactPage() {
-  const [cakeOptions, occasionOptions, sizeOptions, flavorOptions, settings] =
-    await Promise.all([
-      getCakeOptions(),
-      getOccasionOptions(),
-      getSizeOptions(),
-      getFlavorOptions(),
-      getSiteSettings(),
-    ]);
+  const settings = await getSiteSettings();
   const { openingHours } = settings.business;
 
   return (
@@ -85,14 +30,14 @@ export default async function ContactPage() {
               Get in Touch
             </h1>
             <p className="mx-auto mt-4 max-w-2xl text-tarto-ink/70">
-              Tell us about your celebration and we will help you design the
-              perfect cake — flavours, size, theme, and delivery.
+              Call, email, or visit Tarto Cakes UG. Find our contact details,
+              opening hours, and location below.
             </p>
           </div>
 
-          <div className="mt-12 grid gap-8 lg:grid-cols-2">
-            <div className="space-y-6">
-              <div className="rounded-2xl bg-white p-6 shadow-sm">
+          <div className="mt-12 grid items-stretch gap-8 lg:grid-cols-2">
+            <div>
+              <div className="h-full rounded-2xl bg-white p-6 shadow-sm">
                 <h2 className="text-xl font-bold text-tarto-ink">
                   Contact Information
                 </h2>
@@ -169,30 +114,12 @@ export default async function ContactPage() {
                 </div>
               </div>
 
-              <LocationMap />
             </div>
+            <LocationDetails />
+          </div>
 
-            <div className="rounded-2xl bg-white p-6 shadow-sm sm:p-8">
-              <h2 className="text-xl font-bold text-tarto-ink">
-                Request a Custom Quote
-              </h2>
-              <p className="mt-2 text-sm text-tarto-ink/70">
-                Share a few details and we will get back to you with pricing and
-                availability.
-              </p>
-              <Suspense
-                fallback={
-                  <p className="mt-6 text-sm text-tarto-ink/60">Loading form...</p>
-                }
-              >
-                <ContactForm
-                  cakes={cakeOptions}
-                  occasions={occasionOptions}
-                  sizes={sizeOptions}
-                  flavors={flavorOptions}
-                />
-              </Suspense>
-            </div>
+          <div className="mt-8">
+            <LocationMap />
           </div>
         </div>
       </section>

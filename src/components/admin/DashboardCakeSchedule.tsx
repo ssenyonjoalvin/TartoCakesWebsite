@@ -52,9 +52,9 @@ export default function DashboardCakeSchedule({ items }: Props) {
   });
 
   const datesWithOrders = useMemo(() => {
-    const set = new Set<string>();
-    for (const item of items) set.add(item.dateKey);
-    return set;
+    const counts = new Map<string, number>();
+    for (const item of items) counts.set(item.dateKey, (counts.get(item.dateKey) ?? 0) + item.quantity);
+    return counts;
   }, [items]);
 
   const calendarDays = useMemo(() => {
@@ -70,14 +70,13 @@ export default function DashboardCakeSchedule({ items }: Props) {
         key,
         day: date.getDate(),
         inMonth: date.getMonth() === viewMonth,
-        hasOrders: datesWithOrders.has(key),
+        count: datesWithOrders.get(key) ?? 0,
       };
     });
   }, [viewYear, viewMonth, datesWithOrders]);
 
   const listItems = useMemo(() => {
-    const fromSelected = items.filter((item) => item.dateKey >= selectedKey);
-    return fromSelected.slice(0, 6);
+    return items.filter((item) => item.dateKey === selectedKey);
   }, [items, selectedKey]);
 
   function shiftMonth(delta: number) {
@@ -87,6 +86,8 @@ export default function DashboardCakeSchedule({ items }: Props) {
   }
 
   const selectedParsed = parseDateKey(selectedKey);
+  const selectedLabel = new Date(selectedParsed.year, selectedParsed.month, selectedParsed.day)
+    .toLocaleDateString("en-UG", { weekday: "long", day: "numeric", month: "long" });
 
   return (
     <div className="rounded-2xl border border-[#EBEBEB] bg-white p-5 shadow-[0_8px_30px_rgba(0,0,0,0.03)] sm:p-6">
@@ -133,11 +134,19 @@ export default function DashboardCakeSchedule({ items }: Props) {
             </button>
           </div>
 
-          <div className="mt-4 grid grid-cols-7 gap-1 text-center">
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <span className="text-xs text-[#777]">Counts show cakes needed</span>
+            <button type="button" onClick={() => {
+              setViewYear(today.getFullYear());
+              setViewMonth(today.getMonth());
+              setSelectedKey(todayKey);
+            }} className="rounded-lg border border-[#DDD] px-3 py-2 text-sm font-semibold text-[#555] hover:bg-[#F5F5F5]">Today</button>
+          </div>
+          <div className="mt-3 grid grid-cols-7 gap-1 text-center">
             {WEEKDAYS.map((label) => (
               <span
                 key={label}
-                className="py-1 text-[10px] font-semibold uppercase tracking-wide text-[#AAA]"
+                className="py-1 text-xs font-semibold uppercase tracking-wide text-[#777]"
               >
                 {label}
               </span>
@@ -150,97 +159,71 @@ export default function DashboardCakeSchedule({ items }: Props) {
                 <button
                   key={cell.key}
                   type="button"
-                  onClick={() => setSelectedKey(cell.key)}
-                  className={`relative flex aspect-square items-center justify-center rounded-xl text-sm font-semibold transition ${
+                  aria-pressed={selected}
+                  aria-current={isToday ? "date" : undefined}
+                  aria-label={`${cell.key}, ${cell.count} ${cell.count === 1 ? "cake" : "cakes"}${isToday ? ", today" : ""}`}
+                  onClick={() => {
+                    setSelectedKey(cell.key);
+                    if (!cell.inMonth) {
+                      const next = parseDateKey(cell.key);
+                      setViewYear(next.year);
+                      setViewMonth(next.month);
+                    }
+                  }}
+                  className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl text-sm font-semibold transition ${
                     selected
                       ? "bg-tarto-red text-white shadow-sm"
                       : cell.inMonth
                         ? "text-[#2B2B2B] hover:bg-[#FFF5F5]"
-                        : "text-[#CCC] hover:bg-[#FAFAFA]"
-                  } ${isToday && !selected ? "ring-1 ring-tarto-red/30" : ""}`}
+                        : "text-[#888] hover:bg-[#FAFAFA]"
+                  } ${isToday && !selected ? "ring-2 ring-inset ring-tarto-red" : ""}`}
                 >
                   {cell.day}
-                  {cell.hasOrders && !selected ? (
-                    <span className="absolute bottom-1.5 h-1 w-1 rounded-full bg-tarto-red" />
-                  ) : null}
+                  <span aria-hidden="true" className={`min-h-4 text-xs leading-4 ${selected ? "text-white/90" : "text-tarto-red"}`}>
+                    {cell.count > 0 ? cell.count : ""}
+                  </span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        <div className="space-y-3">
+        <div className="min-w-0">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#EEE] pb-4">
+            <h3 className="font-semibold text-[#2B2B2B]">{selectedLabel}</h3>
+            <span className="rounded-full bg-[#F3F3F4] px-3 py-1 text-sm font-semibold text-[#555]">
+              {listItems.reduce((n,i)=>n+i.quantity,0)} cakes ? {listItems.length} requests
+            </span>
+          </div>
           {listItems.length > 0 ? (
-            listItems.map((item) => {
-              const active = isSameDay(item.dateKey, selectedKey);
+            <div className="space-y-3">
+            {listItems.map((item) => {
+              const overdue = item.dateKey < todayKey;
+              const status = item.statusLabel.toLowerCase();
+              const badge = status.includes("baking") ? "bg-purple-100 text-purple-800"
+                : status.includes("design") ? "bg-blue-100 text-blue-800"
+                : status.includes("ready") || item.statusTone === "delivered" ? "bg-emerald-100 text-emerald-800"
+                : "bg-amber-100 text-amber-900";
+              const edge = overdue ? "border-l-red-500" : status.includes("baking") ? "border-l-purple-400"
+                : status.includes("design") ? "border-l-blue-400" : status.includes("ready") ? "border-l-emerald-400" : "border-l-amber-400";
               return (
-                <Link
-                  key={item.id}
-                  href="/admin/orders"
-                  className={`flex items-stretch gap-4 rounded-2xl border transition hover:shadow-sm ${
-                    active
-                      ? "border-tarto-red bg-tarto-red text-white"
-                      : "border-[#F0F0F0] bg-white hover:border-tarto-red/20"
-                  }`}
-                >
-                  <div
-                    className={`flex w-16 shrink-0 flex-col items-center justify-center rounded-l-2xl px-2 py-4 ${
-                      active ? "text-white" : "text-[#2B2B2B]"
-                    }`}
-                  >
-                    <span className="text-2xl font-bold leading-none">
-                      {String(item.day).padStart(2, "0")}
-                    </span>
-                    <span
-                      className={`mt-1 text-[10px] font-semibold uppercase ${
-                        active ? "text-white/80" : "text-[#999]"
-                      }`}
-                    >
-                      {new Date(item.year, item.month, item.day).toLocaleDateString(
-                        "en-US",
-                        { month: "short" }
-                      )}
-                    </span>
+                <Link key={item.id} href={`/admin/orders?record=${encodeURIComponent(item.id)}`}
+                  aria-label={`View ${item.code}, ${item.cakeName ?? "Custom cake"}, ${item.customerName}`}
+                  className={`flex flex-col gap-3 rounded-xl border border-l-4 border-[#E8E8E8] bg-[#FCFCFD] p-4 transition hover:bg-white hover:shadow-md sm:flex-row sm:items-center sm:justify-between ${edge}`}>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#2B2B2B]">{item.cakeName ?? "Custom cake"}</p>
+                    <p className="mt-1 text-sm text-[#555]">{item.customerName}</p>
+                    <p className="mt-1 text-sm text-[#777]">{item.detail}</p>
                   </div>
-                  <div className="flex min-w-0 flex-1 items-center justify-between gap-3 py-4 pr-4">
-                    <div className="min-w-0">
-                      <p
-                        className={`truncate font-bold ${
-                          active ? "text-white" : "text-[#2B2B2B]"
-                        }`}
-                      >
-                        {item.cakeName ?? item.customerName}
-                      </p>
-                      <p
-                        className={`mt-0.5 truncate text-sm ${
-                          active ? "text-white/85" : "text-[#777]"
-                        }`}
-                      >
-                        {item.cakeName
-                          ? `${item.customerName} · ${item.detail}`
-                          : item.detail}
-                      </p>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p
-                        className={`text-xs font-semibold uppercase tracking-wide ${
-                          active ? "text-white/90" : "text-[#999]"
-                        }`}
-                      >
-                        {item.statusLabel}
-                      </p>
-                      <p
-                        className={`mt-1 text-xs ${
-                          active ? "text-white/75" : "text-[#AAA]"
-                        }`}
-                      >
-                        {item.code}
-                      </p>
-                    </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${badge}`}>{item.statusLabel}</span>
+                    {overdue ? <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">Overdue</span> : null}
+                    <span className="text-xs font-medium text-[#777]">{item.code}</span>
                   </div>
                 </Link>
               );
-            })
+            })}
+            </div>
           ) : (
             <div className="flex h-full min-h-[220px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#E8E8E8] bg-[#FAFAFA] px-6 text-center">
               <p className="text-sm font-semibold text-[#555]">

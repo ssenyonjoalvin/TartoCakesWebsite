@@ -1,3 +1,4 @@
+import { requestItemsSummary } from "@/lib/request-basket";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import OrderManager, {
@@ -61,7 +62,13 @@ function asStringArray(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === "string" && item.length > 0);
 }
 
-export default async function AdminOrdersPage() {
+export default async function AdminOrdersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ record?: string | string[]; visit?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const recordId = typeof params.record === "string" ? params.record : undefined;
   const today = startOfToday();
   const monthStart = startOfMonth();
 
@@ -71,6 +78,7 @@ export default async function AdminOrdersPage() {
         orderBy: { createdAt: "desc" },
         include: {
           cake: true,
+          items: { orderBy: { position: "asc" } },
           customer: true,
           occasion: true,
         },
@@ -122,8 +130,8 @@ export default async function AdminOrdersPage() {
       status: mapUiStatus(row.status),
       dbStatus: row.status,
       message: row.message,
-      notes: row.notes ?? "",
-      cakeName: row.cakeName ?? row.cake?.name ?? null,
+      notes: [row.items.length ? requestItemsSummary(row.items) : "", row.notes].filter(Boolean).join("\n"),
+      cakeName: row.items.length > 1 ? `${row.items[0].cakeName} + ${row.items.length - 1} more selections` : row.cakeName ?? row.cake?.name ?? null,
       size: row.size,
       flavor: row.flavor,
       design: row.design ?? "",
@@ -140,6 +148,8 @@ export default async function AdminOrdersPage() {
 
   return (
     <OrderManager
+      key={`${recordId ?? ""}:${typeof params.visit === "string" ? params.visit : ""}`}
+      recordId={recordId}
       orders={orders}
       stats={{
         newInquiries,

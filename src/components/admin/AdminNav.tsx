@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { AdminRole } from "@/generated/prisma/client";
 
 type NavItem = {
@@ -78,40 +78,61 @@ const icons = {
   ),
 };
 
-const nav: NavItem[] = [
+type NavGroup = {
+  id: string;
+  label: string;
+  icon: ReactNode;
+  items: NavItem[];
+};
+
+const dailyItems: NavItem[] = [
   { href: "/admin", label: "Dashboard", icon: icons.dashboard },
-  { href: "/admin/users", label: "User Management", adminOnly: true, icon: icons.users },
-  { href: "/admin/blog", label: "Blog Management", icon: icons.blog },
-  { href: "/admin/products", label: "Product Management", icon: icons.products },
-  { href: "/admin/orders", label: "Orders / Inquiries", badge: "inquiries", icon: icons.orders },
+  { href: "/admin/orders", label: "Orders & Inquiries", badge: "inquiries", icon: icons.orders },
+  { href: "/admin/customers", label: "Customers", icon: icons.customers },
   { href: "/admin/reviews", label: "Cake Reviews", badge: "reviews", icon: icons.reviews },
-  { href: "/admin/media", label: "Media Management", icon: icons.media },
-  { href: "/admin/customers", label: "Customer Management", icon: icons.customers },
 ];
 
-const settingsChildren: { href: string; label: string; adminOnly?: boolean }[] = [
-  { href: "/admin/profile", label: "My Profile" },
-  { href: "/admin/settings/whatsapp", label: "WhatsApp Ordering", adminOnly: true },
-  { href: "/admin/settings/business", label: "Business & Delivery" },
-  { href: "/admin/settings/faq", label: "FAQ" },
-  { href: "/admin/settings/flavors", label: "Cake Flavors" },
-  { href: "/admin/settings/sizes", label: "Cake Sizes" },
-  { href: "/admin/settings/occasions", label: "Occasions" },
+const groups: NavGroup[] = [
+  {
+    id: "catalog", label: "Cake Catalog", icon: icons.products,
+    items: [
+      { href: "/admin/products", label: "Cakes", icon: icons.products },
+      { href: "/admin/settings/flavors", label: "Flavors", icon: icons.settings },
+      { href: "/admin/settings/sizes", label: "Sizes", icon: icons.settings },
+      { href: "/admin/settings/occasions", label: "Occasions", icon: icons.settings },
+    ],
+  },
+  {
+    id: "content", label: "Website Content", icon: icons.blog,
+    items: [
+      { href: "/admin/blog", label: "Blog Posts", icon: icons.blog },
+      { href: "/admin/media", label: "Media Library", icon: icons.media },
+      { href: "/admin/settings/faq", label: "FAQs", icon: icons.settings },
+    ],
+  },
+  {
+    id: "settings", label: "Settings", icon: icons.settings,
+    items: [
+      { href: "/admin/settings/business", label: "Business & Delivery", icon: icons.settings },
+      { href: "/admin/settings/whatsapp", label: "WhatsApp Ordering", adminOnly: true, icon: icons.settings },
+      { href: "/admin/users", label: "Staff Accounts", adminOnly: true, icon: icons.users },
+      { href: "/admin/profile", label: "My Profile", icon: icons.customers },
+    ],
+  },
 ];
+
+function isActive(pathname: string, href: string) {
+  return pathname === href || (href !== "/admin" && pathname.startsWith(`${href}/`));
+}
 
 function navClass(active: boolean) {
   return `relative flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition ${
-    active
-      ? "bg-[#FBEAEA] text-tarto-red"
-      : "text-[#555] hover:bg-[#F7F7F7] hover:text-tarto-ink"
+    active ? "bg-[#FBEAEA] text-tarto-red" : "text-[#555] hover:bg-[#F0F0F0] hover:text-tarto-ink"
   }`;
 }
 
 export default function AdminNav({
-  role,
-  newInquiries = 0,
-  pendingReviews = 0,
-  onNavigate,
+  role, newInquiries = 0, pendingReviews = 0, onNavigate,
 }: {
   role: AdminRole;
   newInquiries?: number;
@@ -119,104 +140,63 @@ export default function AdminNav({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
-  const items = nav.filter((item) => !item.adminOnly || role === "ADMIN");
-  const settingsActive =
-    pathname.startsWith("/admin/settings") || pathname.startsWith("/admin/profile");
-  const [settingsState, setSettingsState] = useState({ pathname, open: settingsActive });
-  const settingsOpen = settingsState.pathname === pathname ? settingsState.open : settingsActive;
+  const navId = useId();
+  const [expanded, setExpanded] = useState<{ pathname: string; groups: Record<string, boolean> }>({ pathname, groups: {} });
+  // On navigation, reveal the current page without requiring another click.
+  const overrides = expanded.pathname === pathname ? expanded.groups : {};
+
+  function renderLink(item: NavItem, nested = false) {
+    const active = isActive(pathname, item.href);
+    const count = item.badge === "inquiries" ? newInquiries : item.badge === "reviews" ? pendingReviews : 0;
+    return (
+      <Link key={item.href} href={item.href} onClick={onNavigate}
+        aria-current={active ? "page" : undefined}
+        className={`${navClass(active)} ${nested ? "py-2.5" : ""}`}>
+        {!nested ? <span aria-hidden="true">{item.icon}</span> : null}
+        <span className="min-w-0 flex-1 leading-snug">{item.label}</span>
+        {count > 0 ? (
+          <span className="min-w-5 rounded-full bg-tarto-red px-1.5 py-1 text-center text-xs font-bold leading-none text-white">
+            {count > 99 ? "99+" : count}
+          </span>
+        ) : null}
+        {active ? <span className="absolute inset-y-1.5 right-0 w-[3px] rounded-l-full bg-tarto-red" /> : null}
+      </Link>
+    );
+  }
 
   return (
-    <nav className="flex flex-1 flex-col px-3 py-4">
-      <div className="flex flex-1 flex-col gap-2">
-        {items.map((item) => {
-          const active =
-            item.href === "/admin"
-              ? pathname === "/admin"
-              : pathname.startsWith(item.href);
-          const badgeCount =
-            item.badge === "inquiries"
-              ? newInquiries
-              : item.badge === "reviews"
-                ? pendingReviews
-                : 0;
+    <nav aria-label="Admin navigation" className="flex flex-1 flex-col px-3 py-4">
+      <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-[#777]">Daily Work</p>
+      <div className="space-y-1">{dailyItems.map((item) => renderLink(item))}</div>
+      <div className="mt-5 space-y-1 border-t border-[#EAEAEA] pt-4">
+        {groups.map((group) => {
+          const items = group.items.filter((item) => !item.adminOnly || role === "ADMIN");
+          const active = items.some((item) => isActive(pathname, item.href));
+          const open = overrides[group.id] ?? active;
+          const panelId = `${navId}-${group.id}`;
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={onNavigate}
-              className={navClass(active)}
-            >
-              {item.icon}
-              <span className="min-w-0 flex-1 leading-snug">{item.label}</span>
-              {badgeCount > 0 ? (
-                <span className="mr-1 min-w-[1.15rem] rounded-full bg-tarto-red px-1.5 py-0.5 text-center text-[10px] font-bold leading-none text-white">
-                  {badgeCount > 99 ? "99+" : badgeCount}
-                </span>
-              ) : null}
-              {active ? (
-                <span className="absolute inset-y-1.5 right-0 w-[3px] rounded-l-full bg-tarto-red" />
-              ) : null}
-            </Link>
+            <div key={group.id}>
+              <button type="button" aria-expanded={open} aria-controls={panelId}
+                onClick={() => setExpanded({ pathname, groups: { ...overrides, [group.id]: !open } })}
+                className={`${navClass(active)} w-full`}>
+                <span aria-hidden="true">{group.icon}</span>
+                <span className="flex-1 text-left">{group.label}</span>
+                <svg viewBox="0 0 24 24" className={`h-4 w-4 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+                  fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+              <div id={panelId} hidden={!open} className="ml-5 mt-1 space-y-1 border-l border-[#DDD] pl-3">
+                {items.map((item) => renderLink(item, true))}
+              </div>
+            </div>
           );
         })}
       </div>
-
-      <div className="mt-4 space-y-2 border-t border-[#EAEAEA] pt-4">
-        <div>
-          <button
-            type="button"
-            onClick={() => setSettingsState({ pathname, open: !settingsOpen })}
-            className={`${navClass(settingsActive && pathname === "/admin/settings")} w-full`}
-            aria-expanded={settingsOpen}
-          >
-            {icons.settings}
-            <span className="flex-1 text-left">Settings</span>
-            <svg
-              viewBox="0 0 24 24"
-              className={`h-4 w-4 shrink-0 transition ${settingsOpen ? "rotate-180" : ""}`}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              aria-hidden
-            >
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </button>
-
-          {settingsOpen ? (
-            <div className="mt-1 ml-2 space-y-1 border-l border-[#E8E8E8] pl-3">
-              {settingsChildren
-                .filter((child) => !child.adminOnly || role === "ADMIN")
-                .map((child) => {
-                const active = pathname.startsWith(child.href);
-                return (
-                  <Link
-                    key={child.href}
-                    href={child.href}
-                    onClick={onNavigate}
-                    className={`relative block rounded-lg px-3 py-2 text-sm font-medium transition ${
-                      active
-                        ? "bg-[#FBEAEA] text-tarto-red"
-                        : "text-[#666] hover:bg-[#F7F7F7] hover:text-tarto-ink"
-                    }`}
-                  >
-                    {child.label}
-                    {active ? (
-                      <span className="absolute inset-y-1.5 right-0 w-[3px] rounded-l-full bg-tarto-red" />
-                    ) : null}
-                  </Link>
-                );
-              })}
-            </div>
-          ) : null}
-        </div>
-
-        <Link
-          href="/contact"
-          onClick={onNavigate}
-          className="flex items-center justify-center rounded-xl bg-tarto-red px-4 py-2.5 text-sm font-bold text-white transition hover:bg-tarto-red/90"
-        >
-          Request a Quote
+      <div className="mt-5 border-t border-[#EAEAEA] pt-4">
+        <Link href="/" onClick={onNavigate}
+          className="flex items-center justify-center rounded-xl border border-[#DDD] bg-white px-4 py-2.5 text-sm font-semibold text-[#555] transition hover:bg-[#F0F0F0]">
+          View Website
         </Link>
       </div>
     </nav>

@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
+import NotificationRecord, { useNotificationHighlight } from "@/components/admin/NotificationRecord";
+import { TABLE_PAGE_SIZE } from "@/lib/table-pagination";
 import TablePagination from "@/components/admin/TablePagination";
 import { useTablePagination } from "@/components/admin/useTablePagination";
 import {
@@ -26,6 +28,7 @@ export type ReviewRow = {
 };
 
 type Props = {
+  recordId?: string;
   reviews: ReviewRow[];
   stats: {
     pending: number;
@@ -71,7 +74,8 @@ function Stars({ value }: { value: number }) {
   );
 }
 
-export default function ReviewManager({ reviews, stats }: Props) {
+export default function ReviewManager({ reviews, stats, recordId }: Props) {
+  const highlightedId = useNotificationHighlight(recordId);
   const [filter, setFilter] = useState<(typeof filters)[number]["id"]>("all");
   const { query } = useAdminSearch();
 
@@ -93,10 +97,15 @@ export default function ReviewManager({ reviews, stats }: Props) {
     );
   }, [reviews, filter, query]);
 
-  const pagination = useTablePagination(visible, `${filter}:${query}`);
+  const recordIndex = visible.findIndex((item) => item.id === recordId);
+  const pagination = useTablePagination(
+    visible, `${filter}:${query}`, TABLE_PAGE_SIZE,
+    recordIndex < 0 ? 1 : Math.floor(recordIndex / TABLE_PAGE_SIZE) + 1
+  );
 
   return (
     <div>
+      <NotificationRecord recordId={recordId} />
       <AdminPageHeader
         title="Cake Reviews"
         description="Approve customer reviews before they appear on cake pages"
@@ -170,7 +179,10 @@ export default function ReviewManager({ reviews, stats }: Props) {
                 pagination.items.map((review) => (
                   <tr
                     key={review.id}
-                    className="border-b border-[#F5F5F5] last:border-0"
+                    id={`record-${review.id}`}
+                    tabIndex={-1}
+                    aria-label={review.id === recordId ? "Record selected from notification" : undefined}
+                    className={`scroll-mt-24 border-b border-[#F5F5F5] last:border-0 outline-2 -outline-offset-2 transition-[background-color,outline-color] duration-700 motion-reduce:transition-none ${review.id === highlightedId ? "bg-amber-100 outline-amber-500" : "outline-transparent"}`}
                   >
                     <td className="px-5 py-4 align-top">
                       <div className="flex items-center gap-3">

@@ -126,7 +126,22 @@ model CakeReview {
   @@map("cake_reviews")
 }
 
+model CakeRequestItem {
+  id String @id @default(cuid())
+  orderId String
+  order CakeOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  cakeName String
+  size String
+  flavor String
+  quantity Int @default(1)
+  wording String @default("")
+  position Int @default(0)
+  @@index([orderId])
+  @@map("cake_request_items")
+}
+
 model CakeOrder {
+  items CakeRequestItem[]
   id               String      @id @default(cuid())
   customer         Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
   customerId       String?

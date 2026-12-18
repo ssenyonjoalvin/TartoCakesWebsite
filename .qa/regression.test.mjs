@@ -4,6 +4,19 @@ import { parseEventDate, todayInKampala } from '../src/lib/quote-form.ts';
 import { parseDatabaseUrl } from '../src/lib/db-url.ts';
 import { getAuthSecret } from '../src/lib/auth-secret.ts';
 import { paginateItems } from '../src/lib/table-pagination.ts';
+import { notificationReadKey, readNotificationIds } from '../src/lib/notification-read-state.ts';
+
+test('notification read receipts isolate users and record types', () => {
+  const keys = [
+    notificationReadKey('admin-a', 'inquiry-order-1'),
+    notificationReadKey('admin-a', 'review-review-1'),
+    notificationReadKey('admin-b', 'inquiry-order-2'),
+  ];
+  assert.deepEqual(readNotificationIds('admin-a', keys, 'inquiry'), ['order-1']);
+  assert.deepEqual(readNotificationIds('admin-a', keys, 'review'), ['review-1']);
+  assert.deepEqual(readNotificationIds('admin-c', keys, 'inquiry'), []);
+  assert.equal(notificationReadKey('admin-a', 'inquiry-order-1'), keys[0]);
+});
 
 test('calendar validation rejects rolled-over and malformed dates', () => {
   for (const value of ['2026-02-30', '2026-13-01', '2026-00-10', '2026-1-01', 'not-a-date']) assert.equal(parseEventDate(value), null);
@@ -42,3 +55,17 @@ test('pagination remains valid when filtering removes the current page', () => {
   assert.deepEqual(result.items, [1, 2]);
   assert.equal(paginateItems([], 9).from, 0);
 });
+
+
+ test('request basket validates quantities and preserves separate cake selections', async () => {
+  const { parseRequestItems, requestItemsSummary } = await import('../src/lib/request-basket.ts');
+  const big = {cakeName:'Birthday Cake',size:'Large',flavor:'Vanilla',wording:'Happy birthday',quantity:1};
+  const small = {...big,size:'Small',quantity:10,wording:''};
+  const parsed = parseRequestItems(JSON.stringify([big,small]));
+  assert.equal(parsed.reduce((n,i)=>n+i.quantity,0),11);
+  assert.match(requestItemsSummary(parsed), /10 x Birthday Cake/);
+  for (const quantity of [0,-1,101,1.5,'10']) assert.throws(()=>parseRequestItems(JSON.stringify([{...big,quantity}])));
+  assert.throws(()=>parseRequestItems('[]'));
+  assert.throws(()=>parseRequestItems(JSON.stringify(Array(21).fill(big))));
+  assert.throws(()=>parseRequestItems(JSON.stringify([{...big,flavor:''}])));
+ });

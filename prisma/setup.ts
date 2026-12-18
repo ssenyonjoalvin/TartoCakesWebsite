@@ -71,6 +71,7 @@ async function ensureDatabase() {
 }
 
 const SCHEMA_TABLES = [
+  "cake_request_items",
   "Cake",
   "BlogPost",
   "Customer",

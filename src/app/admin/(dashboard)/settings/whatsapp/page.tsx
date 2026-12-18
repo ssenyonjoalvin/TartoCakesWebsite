@@ -9,7 +9,6 @@ import { formatWhatsAppNumber } from "@/lib/whatsapp";
 export const metadata: Metadata = { title: "WhatsApp Ordering" };
 
 const placements = [
-  "Floating chat button on every public page",
   "“Order on WhatsApp” on each cake page (with cake, size and flavour filled in)",
   "“Send via WhatsApp” in Design Your Cake",
   "“Continue on WhatsApp” after a quote request, with its reference number",

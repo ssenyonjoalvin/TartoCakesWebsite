@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { notificationReadPrefix, readNotificationIds } from "@/lib/notification-read-state";
 
 export type AdminNotificationItem = {
   id: string;
@@ -13,6 +14,8 @@ export type AdminNotificationItem = {
 export type AdminNotificationSummary = {
   newInquiries: number;
   pendingReviews: number;
+  unreadInquiries: number;
+  unreadReviews: number;
   total: number;
   items: AdminNotificationItem[];
 };
@@ -32,13 +35,22 @@ function timeLabel(date: Date) {
   });
 }
 
-export async function getAdminNotifications(): Promise<AdminNotificationSummary> {
-  const [newInquiries, pendingReviews, recentOrders, recentReviews] =
+export async function getAdminNotifications(userId: string): Promise<AdminNotificationSummary> {
+  const receipts = await prisma.siteSetting.findMany({
+    where: { key: { startsWith: notificationReadPrefix(userId) } },
+    select: { key: true },
+  });
+  const keys = receipts.map((receipt) => receipt.key);
+  const orderWhere = { status: "NEW" as const, id: { notIn: readNotificationIds(userId, keys, "inquiry") } };
+  const reviewWhere = { status: "PENDING" as const, id: { notIn: readNotificationIds(userId, keys, "review") } };
+  const [newInquiries, pendingReviews, unreadInquiries, unreadReviews, recentOrders, recentReviews] =
     await Promise.all([
       prisma.cakeOrder.count({ where: { status: "NEW" } }),
       prisma.cakeReview.count({ where: { status: "PENDING" } }),
+      prisma.cakeOrder.count({ where: orderWhere }),
+      prisma.cakeReview.count({ where: reviewWhere }),
       prisma.cakeOrder.findMany({
-        where: { status: "NEW" },
+        where: orderWhere,
         orderBy: { createdAt: "desc" },
         take: 5,
         select: {
@@ -52,7 +64,7 @@ export async function getAdminNotifications(): Promise<AdminNotificationSummary>
         },
       }),
       prisma.cakeReview.findMany({
-        where: { status: "PENDING" },
+        where: reviewWhere,
         orderBy: { createdAt: "desc" },
         take: 5,
         select: {
@@ -75,7 +87,7 @@ export async function getAdminNotifications(): Promise<AdminNotificationSummary>
       type: "inquiry",
       title: "New quote request",
       detail,
-      href: "/admin/orders",
+      href: `/admin/orders?record=${encodeURIComponent(order.id)}`,
       timeLabel: timeLabel(order.createdAt),
       createdAt: order.createdAt.getTime(),
     };
@@ -86,7 +98,7 @@ export async function getAdminNotifications(): Promise<AdminNotificationSummary>
     type: "review",
     title: "Review to approve",
     detail: `${review.name} · ${review.rating}★ · ${review.cake.name}`,
-    href: "/admin/reviews",
+    href: `/admin/reviews?record=${encodeURIComponent(review.id)}`,
     timeLabel: timeLabel(review.createdAt),
     createdAt: review.createdAt.getTime(),
   }));
@@ -98,7 +110,9 @@ export async function getAdminNotifications(): Promise<AdminNotificationSummary>
   return {
     newInquiries,
     pendingReviews,
-    total: newInquiries + pendingReviews,
+    unreadInquiries,
+    unreadReviews,
+    total: unreadInquiries + unreadReviews,
     items,
   };
 }

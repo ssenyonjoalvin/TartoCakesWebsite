@@ -13,7 +13,7 @@ export default async function AdminDashboardLayout({
   const session = await getAdminSession();
   if (!session) redirect("/admin/login");
 
-  const notifications = await getAdminNotifications();
+  const notifications = await getAdminNotifications(session.id);
 
   return (
     <AdminShell

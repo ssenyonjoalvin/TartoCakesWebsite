@@ -33,12 +33,18 @@
   font-family: var(--font-brand-script), cursive;
 }
 
+/* Keep scrolling at the page edges from revealing the canvas behind it. */
+html,
+body {
+  overscroll-behavior: none;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-poppins), "Segoe UI", sans-serif;
   width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Visible keyboard focus everywhere. :where() keeps specificity at zero so
@@ -56,7 +62,7 @@ body {
 /* Full-bleed content with edge padding — stretches to both sides of the screen */
 .site-container {
   width: 100%;
-  margin-inline: 0;
+  margin-inline: auto;
   padding-inline: 1rem;
 }
 
@@ -109,6 +115,49 @@ body {
 
 .animate-float-soft {
   animation: float-soft 5s ease-in-out infinite;
+}
+
+/* Request panel: a drawer pulled out from the right edge of the screen.
+   Opening plays automatically when the <dialog> gets [open]; closing adds
+   .is-closing, and the dialog is closed once drawer-out finishes. */
+@keyframes drawer-in {
+  from {
+    transform: translateX(calc(100% + 3rem));
+  }
+}
+
+@keyframes drawer-out {
+  to {
+    transform: translateX(calc(100% + 3rem));
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes backdrop-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.drawer[open] {
+  animation: drawer-in 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.drawer[open]::backdrop {
+  animation: backdrop-in 0.4s ease-out;
+}
+
+.drawer.is-closing {
+  animation: drawer-out 0.3s cubic-bezier(0.55, 0, 1, 0.45) forwards;
+}
+
+.drawer.is-closing::backdrop {
+  animation: backdrop-out 0.3s ease-in forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

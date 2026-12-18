@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAdminSearch } from "@/components/admin/AdminSearch";
+import { markNotificationRead } from "@/app/admin/(dashboard)/notification-actions";
 import { useEffect, useRef, useState } from "react";
 import type { AdminNotificationSummary } from "@/lib/admin-notifications";
 
@@ -15,6 +18,10 @@ export default function AdminNotifications({
   summary: AdminNotificationSummary;
 }) {
   const [open, setOpen] = useState(false);
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  const [readError, setReadError] = useState("");
+  const router = useRouter();
+  const { setQuery } = useAdminSearch();
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -72,7 +79,7 @@ export default function AdminNotifications({
             <p className="text-sm font-bold text-tarto-ink">Notifications</p>
             {summary.total > 0 ? (
               <span className="text-xs font-semibold text-tarto-red">
-                {summary.total} waiting
+                {summary.total} unread
               </span>
             ) : null}
           </div>
@@ -88,7 +95,30 @@ export default function AdminNotifications({
                 <li key={item.id}>
                   <Link
                     href={item.href}
-                    onClick={() => setOpen(false)}
+                    aria-busy={openingId === item.id}
+                    onClick={async (event) => {
+                      const newTab = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+                      if (newTab) {
+                        void markNotificationRead(item.id).catch(() => {
+                          setReadError("Could not mark the notification as read. Please try again.");
+                        });
+                        return;
+                      }
+                      event.preventDefault();
+                      if (openingId) return;
+                      setOpeningId(item.id);
+                      setReadError("");
+                      try {
+                        await markNotificationRead(item.id);
+                        setOpen(false);
+                        setQuery("");
+                        router.push(`${item.href}&visit=${Date.now()}`, { scroll: false });
+                      } catch {
+                        setReadError("Could not open the notification. Please try again.");
+                      } finally {
+                        setOpeningId(null);
+                      }
+                    }}
                     className="block px-4 py-3 transition hover:bg-[#F7F7F7]"
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -106,6 +136,10 @@ export default function AdminNotifications({
             </ul>
           )}
 
+          {readError ? (
+            <p role="alert" className="px-4 py-3 text-sm text-tarto-red">{readError}</p>
+          ) : null}
+
           <div className="grid grid-cols-2 gap-px border-t border-[#F0F0F0] bg-[#F0F0F0]">
             <Link
               href="/admin/orders"
@@ -113,7 +147,7 @@ export default function AdminNotifications({
               className="bg-white px-3 py-2.5 text-center text-xs font-semibold text-[#555] transition hover:bg-[#F7F7F7] hover:text-tarto-red"
             >
               Inquiries
-              {summary.newInquiries > 0 ? ` (${summary.newInquiries})` : ""}
+              {summary.unreadInquiries > 0 ? ` (${summary.unreadInquiries})` : ""}
             </Link>
             <Link
               href="/admin/reviews"
@@ -121,7 +155,7 @@ export default function AdminNotifications({
               className="bg-white px-3 py-2.5 text-center text-xs font-semibold text-[#555] transition hover:bg-[#F7F7F7] hover:text-tarto-red"
             >
               Reviews
-              {summary.pendingReviews > 0 ? ` (${summary.pendingReviews})` : ""}
+              {summary.unreadReviews > 0 ? ` (${summary.unreadReviews})` : ""}
             </Link>
           </div>
         </div>

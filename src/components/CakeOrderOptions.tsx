@@ -138,7 +138,7 @@ export default function CakeOrderOptions({ cake, whatsappNumber }: Props) {
             <circle cx="10" cy="19" r="1.3" fill="currentColor" stroke="none" />
             <circle cx="17" cy="19" r="1.3" fill="currentColor" stroke="none" />
           </svg>
-          Request This Cake
+          Request a Quote
         </Link>
         {whatsappNumber ? (
           <a

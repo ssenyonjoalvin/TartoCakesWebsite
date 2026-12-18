@@ -2,6 +2,8 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
+import NotificationRecord, { useNotificationHighlight } from "@/components/admin/NotificationRecord";
+import { TABLE_PAGE_SIZE } from "@/lib/table-pagination";
 import TablePagination from "@/components/admin/TablePagination";
 import { useTablePagination } from "@/components/admin/useTablePagination";
 import { updateOrderStatus } from "@/app/admin/(dashboard)/orders/actions";
@@ -33,6 +35,7 @@ export type OrderRow = {
 };
 
 type Props = {
+  recordId?: string;
   orders: OrderRow[];
   stats: {
     newInquiries: number;
@@ -313,7 +316,8 @@ function OrderRowActionsMenu({
   );
 }
 
-export default function OrderManager({ orders, stats }: Props) {
+export default function OrderManager({ orders, stats, recordId }: Props) {
+  const highlightedId = useNotificationHighlight(recordId);
   const [filter, setFilter] =
     useState<(typeof statusFilters)[number]["id"]>("all");
   const [selected, setSelected] = useState<OrderRow | null>(null);
@@ -343,10 +347,15 @@ export default function OrderManager({ orders, stats }: Props) {
     );
   }, [orders, filter, query]);
 
-  const pagination = useTablePagination(visible, `${filter}:${query}`);
+  const recordIndex = visible.findIndex((item) => item.id === recordId);
+  const pagination = useTablePagination(
+    visible, `${filter}:${query}`, TABLE_PAGE_SIZE,
+    recordIndex < 0 ? 1 : Math.floor(recordIndex / TABLE_PAGE_SIZE) + 1
+  );
 
   return (
     <div>
+      <NotificationRecord recordId={recordId} />
       <AdminPageHeader
         title="Order Management"
         description="Manage incoming requests and custom cake quotes."
@@ -487,7 +496,10 @@ export default function OrderManager({ orders, stats }: Props) {
                 pagination.items.map((order) => (
                   <tr
                     key={order.id}
-                    className="border-b border-[#F5F5F5] last:border-0"
+                    id={`record-${order.id}`}
+                    tabIndex={-1}
+                    aria-label={order.id === recordId ? "Record selected from notification" : undefined}
+                    className={`scroll-mt-24 border-b border-[#F5F5F5] last:border-0 outline-2 -outline-offset-2 transition-[background-color,outline-color] duration-700 motion-reduce:transition-none ${order.id === highlightedId ? "bg-amber-100 outline-amber-500" : "outline-transparent"}`}
                   >
                     <td className="px-5 py-4 font-mono text-xs font-semibold text-[#666]">
                       {order.code}

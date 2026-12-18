@@ -6,9 +6,10 @@ import { paginateItems, TABLE_PAGE_SIZE } from "@/lib/table-pagination";
 export function useTablePagination<T>(
   items: T[],
   resetKey?: unknown,
-  pageSize = TABLE_PAGE_SIZE
+  pageSize = TABLE_PAGE_SIZE,
+  initialPage = 1
 ) {
-  const [state, setState] = useState({ page: 1, resetKey });
+  const [state, setState] = useState({ page: initialPage, resetKey });
   const page = Object.is(state.resetKey, resetKey) ? state.page : 1;
 
   const result = useMemo(

@@ -233,6 +233,26 @@ Fonts: **Poppins** (UI), **Pacifico** (wordmark). Favicon: Tarto Cakes UG logo.
 
 ## Local verification
 
+### Three-month sample business dataset
+
+Run `npm run db:seed:demo` against your local development database after setup.
+The script rejects non-local database hosts and never runs automatically during
+startup, builds, or deployment. It adds 720 enquiries/orders across the previous
+three months, 240 customers with repeat orders, 120 moderated reviews, 12 blog
+posts (including drafts), three inactive staff profiles, catalog media references,
+and sample business settings/FAQs where values are missing or empty.
+
+Fictional records use the `demo-3m-` ID prefix, `[Sample]` labels and
+`example.invalid` email addresses. Phone fields deliberately use non-callable
+demo identifiers. Staff cannot sign in; existing login accounts are preserved.
+Existing catalog entries and nonempty settings are preserved. Rerunning adds
+missing sample records without duplicating or resetting existing sample records;
+dates are anchored to the first insertion. Existing site images are reused and
+no files are uploaded to Cloudinary. Business policies and reviews are fictional
+and intended only for local demonstrations. Financial dashboard figures remain
+the application's estimates from completed orders and catalog prices, rather
+than an accounting ledger.
+
 Run `npm run lint`, `npm test`, `npx tsc --noEmit`, and `npm run build`.
 Production authentication requires an `AUTH_SECRET` of at least 32 characters and an explicitly configured `ADMIN_PASSWORD` when creating the first administrator.
 

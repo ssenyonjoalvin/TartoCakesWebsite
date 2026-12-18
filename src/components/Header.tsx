@@ -62,7 +62,7 @@ export default function Header() {
 
         <div className="flex items-center gap-3">
           <div className="hidden shrink-0 sm:block">
-            <ButtonLink href="/contact" className="shadow-sm">
+            <ButtonLink href="/contact?request=1" className="shadow-sm">
               Request a Quote
             </ButtonLink>
           </div>

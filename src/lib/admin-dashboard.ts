@@ -1,3 +1,4 @@
+import { requestItemsSummary, type RequestCake } from "@/lib/request-basket";
 import { prisma } from "@/lib/prisma";
 import {
   DASHBOARD_PERIODS,
@@ -31,6 +32,7 @@ export type DashboardTopCake = {
 };
 
 export type DashboardScheduleItem = {
+  quantity: number;
   id: string;
   code: string;
   customerName: string;
@@ -97,6 +99,7 @@ type DateRange = { start: Date; end: Date };
 type OrderRecord = Awaited<
   ReturnType<typeof prisma.cakeOrder.findMany>
 >[number] & {
+  items: RequestCake[];
   cake: { price: number; name: string; category: string; image: string } | null;
   occasion: { name: string; slug: string } | null;
   customer: { name: string; email: string | null } | null;
@@ -340,11 +343,12 @@ function buildScheduleItems(orders: OrderRecord[]): DashboardScheduleItem[] {
         occasion,
         statusLabel: status.label,
         statusTone: status.tone,
+        quantity: order.items.length ? order.items.reduce((n,i)=>n+i.quantity,0) : 1,
         dateKey: dateKeyFromDate(eventDate),
         day: eventDate.getDate(),
         month: eventDate.getMonth(),
         year: eventDate.getFullYear(),
-        detail: detailParts.join(" · "),
+        detail: order.items.length ? requestItemsSummary(order.items) : detailParts.join(" · "),
       };
     })
     .sort((a, b) => {
@@ -363,6 +367,7 @@ export async function getDashboardData(
   const allOrders = await prisma.cakeOrder.findMany({
     orderBy: { createdAt: "desc" },
     include: {
+      items: { orderBy: { position: "asc" } },
       cake: true,
       occasion: true,
       customer: true,

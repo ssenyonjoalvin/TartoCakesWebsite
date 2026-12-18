@@ -1,5 +1,6 @@
 "use server";
 
+import { parseRequestItems, type RequestCake } from "@/lib/request-basket";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -26,7 +27,8 @@ export type QuoteField =
   | "eventDate"
   | "deliveryMethod"
   | "deliveryLocation"
-  | "referenceImages";
+  | "referenceImages"
+  | "requestItems";
 
 export type QuoteFormState = {
   /** General problem not tied to one field (network, rate limit, ...). */
@@ -57,6 +59,16 @@ export async function submitQuoteRequest(
     };
   }
 
+  let requestItems: RequestCake[] | undefined;
+  if (formData.has("requestItems")) {
+    try { requestItems = parseRequestItems(text(formData, "requestItems")); }
+    catch (error) { return { fieldErrors: { requestItems: error instanceof Error ? error.message : "Invalid cake request." } }; }
+    const first = requestItems[0];
+    formData.set("cakeType", first.cakeName);
+    formData.set("size", first.size);
+    formData.set("flavor", first.flavor);
+    formData.set("message", first.wording);
+  }
   const name = text(formData, "name");
   const email = text(formData, "email").toLowerCase();
   const phone = text(formData, "phone");
@@ -79,7 +91,7 @@ export async function submitQuoteRequest(
 
   if (name.length < 2) fieldErrors.name = "Please enter your name.";
   else if (name.length > 100) fieldErrors.name = "Please keep your name under 100 characters.";
-  if (email.length > 191 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (email && (email.length > 191 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
     fieldErrors.email = "Please enter a valid email address.";
   }
   if (!/^[+\d\s().-]+$/.test(phone) || phone.replace(/\D/g, "").length < 9 || phone.replace(/\D/g, "").length > 15 || phone.length > 40) {
@@ -170,13 +182,16 @@ export async function submitQuoteRequest(
       return { fieldErrors: { referenceImages: error instanceof Error ? error.message : "We could not upload your cake photos. Please try again." } };
     }
 
-    const customer = await prisma.customer.upsert({
-      where: { email },
-      create: { name, email, phone },
-      update: { name, phone },
-    });
+    const order = await prisma.$transaction(async (tx) => {
+    const customer = email
+      ? await tx.customer.upsert({
+          where: { email },
+          create: { name, email, phone },
+          update: { name, phone },
+        })
+      : await tx.customer.create({ data: { name, phone, email: null } });
 
-    const order = await prisma.cakeOrder.create({
+    return tx.cakeOrder.create({
       data: {
         customerId: customer.id,
         cakeId,
@@ -196,8 +211,10 @@ export async function submitQuoteRequest(
         deliveryLocation: deliveryMethod === "delivery" ? deliveryLocation : null,
         referenceImages,
         status: "NEW",
+        items: { create: (requestItems ?? [{cakeName:cakeName ?? CUSTOM_CAKE,size,flavor,quantity:1,wording:message}]).map((item,position)=>({...item,position})) },
       },
       select: { id: true },
+    });
     });
     orderId = order.id;
   } catch (error) {

@@ -1,0 +1,93 @@
+/**
+ * Cake comparison helpers. Pure functions (no React, no Prisma) so the
+ * compare page, the tray and the regression tests can all share them.
+ */
+import { categoryLabels } from "@/data/cakes";
+import { formatCakePrice } from "@/lib/pricing";
+import type { PublicCake } from "@/lib/public-cakes";
+
+export const MAX_COMPARE = 3;
+export const COMPARE_PATH = "/cakes/compare";
+
+// Same shape the admin's slugify() produces: lowercase words joined by "-".
+const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/**
+ * Reads `?ids=a,b,c` into a clean list of slugs: trimmed, slug-shaped,
+ * without duplicates and at most MAX_COMPARE long. Anything else in the
+ * URL is ignored, so a hand-edited or truncated link never breaks the page.
+ */
+export function parseCompareIds(raw: string | string[] | undefined): string[] {
+  const joined = Array.isArray(raw) ? raw.join(",") : (raw ?? "");
+  const slugs: string[] = [];
+  for (const part of joined.split(",")) {
+    const slug = part.trim().toLowerCase();
+    if (!slug || slug.length > 191 || !SLUG_PATTERN.test(slug)) continue;
+    if (!slugs.includes(slug)) slugs.push(slug);
+    if (slugs.length === MAX_COMPARE) break;
+  }
+  return slugs;
+}
+
+/**
+ * The shareable link for a selection. Slugs are already URL-safe, so the
+ * commas stay readable instead of becoming %2C.
+ */
+export function compareHref(slugs: string[]) {
+  return `${COMPARE_PATH}?ids=${parseCompareIds(slugs).join(",")}`;
+}
+
+export type CompareCake = Pick<
+  PublicCake,
+  | "slug"
+  | "name"
+  | "price"
+  | "category"
+  | "image"
+  | "sizes"
+  | "flavors"
+  | "occasionName"
+  | "reviewSummary"
+>;
+
+export type CompareRow = {
+  key: "price" | "occasion" | "sizes" | "flavors" | "rating";
+  label: string;
+  /** One display value per cake, in the same order as the cakes. */
+  values: string[];
+  /** True when the cakes don't all share the same value. */
+  differs: boolean;
+};
+
+const MISSING = "—";
+
+function list(values: string[] | undefined) {
+  return values && values.length > 0 ? values.join(", ") : MISSING;
+}
+
+function rating({ reviewSummary }: CompareCake) {
+  const { average = 0, count = 0 } = reviewSummary ?? {};
+  if (count === 0) return "No reviews yet";
+  return `${average.toFixed(1)} / 5 (${count} ${count === 1 ? "review" : "reviews"})`;
+}
+
+/**
+ * Turns the selected cakes into table rows: one row per attribute, one
+ * value per cake. Missing data shows as "—" so every column lines up.
+ */
+export function buildCompareRows(cakes: CompareCake[]): CompareRow[] {
+  const rows: Omit<CompareRow, "differs">[] = [
+    { key: "price", label: "Price", values: cakes.map((c) => formatCakePrice(c)) },
+    // Occasions and categories carry the same names ("Wedding Cakes"), so one
+    // row is enough: the occasion, or the category when there is none.
+    {
+      key: "occasion",
+      label: "Occasion",
+      values: cakes.map((c) => c.occasionName || categoryLabels[c.category] || MISSING),
+    },
+    { key: "sizes", label: "Sizes", values: cakes.map((c) => list(c.sizes)) },
+    { key: "flavors", label: "Flavours", values: cakes.map((c) => list(c.flavors)) },
+    { key: "rating", label: "Rating", values: cakes.map(rating) },
+  ];
+  return rows.map((row) => ({ ...row, differs: new Set(row.values).size > 1 }));
+}

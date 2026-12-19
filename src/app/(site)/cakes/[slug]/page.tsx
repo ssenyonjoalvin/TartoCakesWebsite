@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import CakeCard from "@/components/CakeCard";
 import CakeOrderOptions from "@/components/CakeOrderOptions";
+import CompareToggle from "@/components/CompareToggle";
 import JsonLd from "@/components/JsonLd";
 import { cakeJsonLd } from "@/lib/structured-data";
 import {
@@ -115,6 +116,12 @@ export default async function CakeDetailPage({ params }: Props) {
             <p className="mt-5 max-w-xl text-[0.95rem] leading-relaxed text-tarto-ink/75">
               {cake.description}
             </p>
+
+            <CompareToggle
+              cake={{ slug: cake.slug, name: cake.name, image: cake.image }}
+              variant="inline"
+              className="mt-5"
+            />
 
             <CakeOrderOptions cake={cake} whatsappNumber={whatsappNumber} />
           </div>

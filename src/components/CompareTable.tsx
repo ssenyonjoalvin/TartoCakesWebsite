@@ -1,0 +1,224 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import StarRating from "@/components/StarRating";
+import { Button, buttonClasses } from "@/components/ui/Button";
+import { buildCompareRows, compareHref, type CompareCake } from "@/lib/compare";
+import { compareStore } from "@/lib/compare-store";
+
+type Props = {
+  cakes: CompareCake[];
+  /** Absolute link to this comparison, built on the server. */
+  shareUrl: string;
+};
+
+export default function CompareTable({ cakes, shareUrl }: Props) {
+  const router = useRouter();
+  const [onlyDifferences, setOnlyDifferences] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  // The URL is the source of truth on this page. Copy it into the shortlist
+  // so someone who opened a shared link can keep adding or removing cakes.
+  useEffect(() => {
+    compareStore.replace(cakes.map(({ slug, name, image }) => ({ slug, name, image })));
+  }, [cakes]);
+
+  const rows = buildCompareRows(cakes);
+  const shown = onlyDifferences ? rows.filter((row) => row.differs) : rows;
+  const slugs = cakes.map((c) => c.slug);
+
+  function remove(slug: string) {
+    compareStore.remove(slug);
+    router.replace(compareHref(slugs.filter((s) => s !== slug)), { scroll: false });
+  }
+
+  const shareText = `Which cake do you like best? ${cakes.map((c) => c.name).join(" vs ")}`;
+
+  async function share() {
+    const url = shareUrl;
+    const text = shareText;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "Compare cakes – Tarto", text, url });
+        return;
+      } catch {
+        // Cancelled or blocked: fall back to copying the link.
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      window.prompt("Copy this link", url);
+    }
+  }
+
+  // wa.me without a number lets the shopper pick who to send it to.
+  const whatsAppShare = `https://wa.me/?text=${encodeURIComponent(`${shareText}\n${shareUrl}`)}`;
+
+  return (
+    <div>
+      {/* One row at every width: labels shorten on phones so nothing wraps. */}
+      <div className="mb-5 flex items-center gap-2 sm:gap-3">
+        <label className="inline-flex min-w-0 cursor-pointer items-center gap-2 text-sm font-semibold leading-tight text-tarto-ink">
+          <input
+            type="checkbox"
+            checked={onlyDifferences}
+            onChange={(e) => setOnlyDifferences(e.target.checked)}
+            className="h-4 w-4 shrink-0 accent-tarto-red"
+          />
+          <span>
+            <span className="hidden sm:inline">Show only </span>
+            <span className="sm:hidden">Only </span>
+            differences
+          </span>
+        </label>
+        <div className="ml-auto flex shrink-0 gap-2">
+          <Button
+            variant="outline"
+            onClick={share}
+            aria-label={copied ? "Link copied" : "Share this comparison"}
+            className="px-3 min-[360px]:px-4 sm:px-5"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              {copied ? <path d="m5 12 5 5 9-10" /> : <path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />}
+            </svg>
+            {/* Icon only on the narrowest phones, so the toolbar stays on one row. */}
+            <span className="hidden min-[360px]:inline">{copied ? "Copied" : "Share"}</span>
+          </Button>
+          <a
+            href={whatsAppShare}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Send on WhatsApp"
+            className={buttonClasses({ variant: "whatsapp", className: "px-3 min-[360px]:px-4 sm:px-5" })}
+          >
+            <span>
+              <span className="hidden sm:inline">Send on </span>WhatsApp
+            </span>
+          </a>
+        </div>
+      </div>
+
+      {/* Scrolls sideways on phones; the attribute column stays pinned. */}
+      <div className="overflow-x-auto rounded-2xl border border-black/10 bg-white">
+        <table className="w-full min-w-[36rem] table-fixed border-collapse text-sm">
+          <caption className="sr-only">Side-by-side comparison of {cakes.length} cakes</caption>
+          <colgroup>
+            <col className="w-28 sm:w-40" />
+            {cakes.map((cake) => (
+              <col key={cake.slug} />
+            ))}
+          </colgroup>
+          <thead>
+            <tr>
+              <td className="sticky left-0 z-10 bg-white" />
+              {cakes.map((cake) => (
+                <th key={cake.slug} scope="col" className="p-3 text-left align-top font-normal">
+                  <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-[#f7efe3]">
+                    {cake.image ? (
+                      <Image
+                        src={cake.image}
+                        alt={cake.name}
+                        fill
+                        sizes="(max-width: 640px) 60vw, 30vw"
+                        className="object-cover"
+                      />
+                    ) : (
+                      <span className="flex h-full items-center justify-center text-xs text-tarto-ink/50">
+                        Photo coming soon
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => remove(cake.slug)}
+                      aria-label={`Remove ${cake.name} from the comparison`}
+                      className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-lg leading-none text-tarto-ink shadow hover:bg-tarto-red hover:text-white"
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <Link
+                    href={`/cakes/${cake.slug}`}
+                    className="mt-3 block text-base font-bold text-tarto-ink hover:text-tarto-red"
+                  >
+                    {cake.name}
+                  </Link>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.length === 0 ? (
+              <tr>
+                <td colSpan={cakes.length + 1} className="p-6 text-center text-tarto-ink/70">
+                  These cakes share the same details. The photos are the difference!
+                </td>
+              </tr>
+            ) : (
+              shown.map((row) => (
+                <tr key={row.key} className="border-t border-black/5">
+                  <th
+                    scope="row"
+                    className="sticky left-0 z-10 bg-white p-3 text-left align-top text-xs font-bold uppercase tracking-wide text-tarto-ink/60"
+                  >
+                    {row.label}
+                  </th>
+                  {row.values.map((value, n) => (
+                    <td
+                      key={cakes[n].slug}
+                      className={`p-3 align-top text-tarto-ink ${row.key === "price" ? "font-bold text-tarto-red" : ""} ${row.differs && !onlyDifferences ? "bg-tarto-cream/60" : ""}`}
+                    >
+                      {row.key === "rating" && (cakes[n].reviewSummary?.count ?? 0) > 0 ? (
+                        <span className="flex flex-col gap-1">
+                          <StarRating value={cakes[n].reviewSummary.average} />
+                          <span className="text-xs text-tarto-ink/70">{value}</span>
+                        </span>
+                      ) : (
+                        value
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            )}
+            <tr className="border-t border-black/5">
+              <td className="sticky left-0 z-10 bg-white" />
+              {cakes.map((cake) => (
+                <td key={cake.slug} className="p-3 align-top">
+                  {/* Side by side when the column is wide enough; stacks in narrow phone columns. */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* RequestBasket intercepts /contact?cake=… links and opens the drawer. */}
+                    <Link
+                      href={`/contact?cake=${encodeURIComponent(cake.name)}`}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-tarto-red px-3.5 text-xs font-bold text-white transition hover:bg-tarto-red/90"
+                    >
+                      <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M6 7h12l-1 13H7L6 7Z" />
+                        <path d="M9 7V6a3 3 0 0 1 6 0v1" />
+                      </svg>
+                      Request this cake
+                    </Link>
+                    <Link
+                      href={`/cakes/${cake.slug}`}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-black/15 bg-white px-3.5 text-xs font-semibold text-tarto-ink transition hover:border-tarto-ink"
+                    >
+                      View details
+                      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M5 12h14m-5-5 5 5-5 5" />
+                      </svg>
+                    </Link>
+                  </div>
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

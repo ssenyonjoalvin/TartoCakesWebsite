@@ -69,3 +69,26 @@ test('pagination remains valid when filtering removes the current page', () => {
   assert.throws(()=>parseRequestItems(JSON.stringify(Array(21).fill(big))));
   assert.throws(()=>parseRequestItems(JSON.stringify([{...big,flavor:''}])));
  });
+
+test('compare ids are cleaned, de-duplicated and capped at three', async () => {
+  const { parseCompareIds, compareHref } = await import('../src/lib/compare.ts');
+  assert.deepEqual(parseCompareIds('a-cake, b-cake ,a-cake'), ['a-cake', 'b-cake']);
+  assert.deepEqual(parseCompareIds('a,b,c,d'), ['a', 'b', 'c']);
+  assert.deepEqual(parseCompareIds(['a', 'b']), ['a', 'b']);
+  assert.deepEqual(parseCompareIds('<script>,../etc,,-x,ok'), ['ok']);
+  assert.deepEqual(parseCompareIds(undefined), []);
+  assert.equal(compareHref(['x', 'y', 'x']), '/cakes/compare?ids=x,y');
+});
+
+test('compare rows line up attributes and flag differences', async () => {
+  const { buildCompareRows } = await import('../src/lib/compare.ts');
+  const base = { slug: 'a', name: 'A', price: 100000, category: 'wedding', image: '', sizes: ['Small'], flavors: ['Vanilla'], occasionName: 'Wedding', reviewSummary: { average: 0, count: 0 } };
+  const other = { ...base, slug: 'b', flavors: [], occasionName: null, reviewSummary: { average: 4.5, count: 2 } };
+  const rows = Object.fromEntries(buildCompareRows([base, other]).map((r) => [r.key, r]));
+  assert.equal(rows.sizes.differs, false);
+  assert.equal(rows.flavors.differs, true);
+  assert.deepEqual(rows.flavors.values, ['Vanilla', '—']);
+  assert.deepEqual(rows.occasion.values, ['Wedding', 'Wedding Cakes']);
+  assert.match(rows.rating.values[1], /4\.5 \/ 5 \(2 reviews\)/);
+  assert.equal(rows.rating.values[0], 'No reviews yet');
+});

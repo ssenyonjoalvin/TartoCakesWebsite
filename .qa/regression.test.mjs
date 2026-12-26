@@ -163,3 +163,15 @@ test('the WhatsApp question lists each cake, chosen options and the link', async
   assert.doesNotMatch(text, /Flavour|undefined/);
   assert.ok(text.includes('\nhttps://example.com/c?ids=a,b\n'));
 });
+
+test('comparison previews name the cakes and use a light photo', async () => {
+  const { comparisonPreview, previewImage } = await import('../src/lib/link-preview.ts');
+  const root = 'https://res.cloudinary.com/demo/image/upload/';
+  const small = root + 'c_limit,w_1200,h_1200,q_auto,f_jpg/v12/tarto/products/a.png';
+  assert.equal(previewImage(root + 'v12/tarto/products/a.png'), small);
+  assert.equal(previewImage(small), small); // never resized twice
+  assert.equal(previewImage('/images/a.jpg'), '/images/a.jpg');
+  assert.deepEqual(comparisonPreview([{ name: 'A', image: '' }, { name: 'B', image: '/b.jpg' }]), { title: 'A vs B', image: { url: '/b.jpg', alt: 'B' } });
+  assert.equal(comparisonPreview([{ name: 'A', image: '' }, { name: 'B', image: '' }]).image, null);
+  assert.equal(comparisonPreview([{ name: 'A', image: '/a.jpg' }]), null);
+});

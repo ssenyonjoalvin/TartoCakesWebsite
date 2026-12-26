@@ -11,21 +11,55 @@ import {
   shorten,
   type CompareCake,
 } from "@/lib/compare";
+import { comparisonPreview } from "@/lib/link-preview";
 import { getPublishedCakes, relatedCakes } from "@/lib/public-cakes";
 import { getSiteSettings } from "@/lib/site-settings";
 import { absoluteUrl } from "@/lib/site-url";
 
-export const metadata: Metadata = {
-  title: "Compare Cakes",
-  description: "See your shortlisted Tarto cakes side by side.",
-  // Every comparison is a different URL; keep them out of search results.
-  robots: { index: false, follow: true },
-  alternates: { canonical: "/cakes" },
-};
-
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
+
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const [allCakes, params] = await Promise.all([getPublishedCakes(), searchParams]);
+  const cakes = parseCompareIds(params.ids).flatMap(
+    (slug) => allCakes.find((cake) => cake.slug === slug) ?? []
+  );
+  const preview = comparisonPreview(cakes);
+  // Every comparison is a different URL; keep them out of search results.
+  // There is no canonical link: it could point preview tools at another page.
+  const robots = { index: false, follow: true };
+
+  if (!preview) {
+    return {
+      title: "Compare Cakes",
+      description: "See your shortlisted Tarto cakes side by side.",
+      robots,
+    };
+  }
+
+  const { title, image } = preview;
+  const description =
+    "Which one would you choose? See prices, sizes and flavours side by side.";
+  return {
+    title,
+    description,
+    robots,
+    // This replaces the root layout's openGraph, so repeat what it needs.
+    openGraph: {
+      type: "website",
+      siteName: "Tarto Cakes UG",
+      locale: "en_UG",
+      title,
+      description,
+      url: compareHref(cakes.map((cake) => cake.slug)),
+      images: image ?? {
+        url: "/images/chocolate-layered-cake.jpg",
+        alt: "Chocolate layer cake by Tarto Cakes UG",
+      },
+    },
+  };
+}
 
 export default async function ComparePage({ searchParams }: Props) {
   const [allCakes, params, { whatsappNumber }] = await Promise.all([

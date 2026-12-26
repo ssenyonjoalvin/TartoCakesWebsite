@@ -114,6 +114,20 @@ const BASE=process.env.BASE_URL||'http://localhost:3000';
   await page.getByText(/Pick at least one more cake/).waitFor();
   await expectSaved([a],'Unpublished cake');
 
+  // WhatsApp's link preview: cake names, a photo that loads, no other canonical page.
+  const html=await(await fetch(`${BASE}/cakes/compare?ids=${a},${b}`,{headers:{'user-agent':'WhatsApp/2.23.20.0'}})).text();
+  const head=html.slice(0,html.indexOf('</head>'));
+  const og=p=>head.match(new RegExp(`<meta property="og:${p}" content="([^"]*)"`))?.[1]?.replace(/&amp;/g,'&');
+  if(!og('title')?.includes(' vs '))throw Error(`Preview title was "${og('title')}"`);
+  if(!og('url')?.endsWith(`?ids=${a},${b}`))throw Error(`Preview url was "${og('url')}"`);
+  if(/rel="canonical"/.test(head))throw Error('The compare page should have no canonical link');
+  if(!/name="robots" content="noindex/.test(head))throw Error('The compare page should stay out of search');
+  // The image URL uses the site's configured domain; local photos are checked here instead.
+  const image=new URL(og('image'));
+  const photo=await fetch(image.hostname==='res.cloudinary.com'?image:BASE+image.pathname);
+  if(!photo.ok||!photo.headers.get('content-type').startsWith('image/'))throw Error(`Preview photo failed: ${image}`);
+  console.log('preview:',og('title'),'|',og('site_name'),'|',og('image'));
+
   // Suggestions fill the free slot, then disappear once the page is full.
   await open([a],[a]);
   const suggest=page.getByRole('link',{name:/Add to comparison/});

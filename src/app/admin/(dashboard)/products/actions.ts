@@ -82,11 +82,16 @@ function categoryFromSlug(slug: string | null | undefined): CakeCategory {
   return "custom";
 }
 
+// Paths under /cakes/ that belong to other pages: a cake must never get them.
+const RESERVED_SLUGS = new Set(["compare"]);
+
 async function uniqueSlug(base: string, excludeId?: string) {
   let slug = slugify(base) || "cake";
   let n = 1;
   while (true) {
-    const existing = await prisma.cake.findUnique({ where: { slug } });
+    const existing = RESERVED_SLUGS.has(slug)
+      ? { id: "" }
+      : await prisma.cake.findUnique({ where: { slug } });
     if (!existing || existing.id === excludeId) return slug;
     n += 1;
     slug = `${slugify(base)}-${n}`;

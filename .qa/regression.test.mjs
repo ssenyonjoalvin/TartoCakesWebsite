@@ -69,3 +69,109 @@ test('pagination remains valid when filtering removes the current page', () => {
   assert.throws(()=>parseRequestItems(JSON.stringify(Array(21).fill(big))));
   assert.throws(()=>parseRequestItems(JSON.stringify([{...big,flavor:''}])));
  });
+
+test('compare ids are cleaned, de-duplicated and capped at three', async () => {
+  const { parseCompareIds, compareHref } = await import('../src/lib/compare.ts');
+  assert.deepEqual(parseCompareIds('a-cake, b-cake ,a-cake'), ['a-cake', 'b-cake']);
+  assert.deepEqual(parseCompareIds('a,b,c,d'), ['a', 'b', 'c']);
+  assert.deepEqual(parseCompareIds(['a', 'b']), ['a', 'b']);
+  assert.deepEqual(parseCompareIds('<script>,../etc,,-x,ok'), ['ok']);
+  assert.deepEqual(parseCompareIds(undefined), []);
+  assert.equal(compareHref(['x', 'y', 'x']), '/cakes/compare?ids=x,y');
+});
+
+test('compare rows line up attributes and flag differences', async () => {
+  const { buildCompareRows } = await import('../src/lib/compare.ts');
+  const base = { slug: 'a', name: 'A', price: 100000, category: 'wedding', image: '', sizes: ['Small'], flavors: ['Vanilla'], occasionName: 'Wedding', reviewSummary: { average: 0, count: 0 } };
+  const other = { ...base, slug: 'b', flavors: [], occasionName: null, reviewSummary: { average: 4.5, count: 2 } };
+  const rows = Object.fromEntries(buildCompareRows([base, other]).map((r) => [r.key, r]));
+  assert.equal(rows.sizes.differs, false);
+  assert.equal(rows.flavors.differs, true);
+  assert.deepEqual(rows.flavors.values, ['Vanilla', '—']);
+  assert.deepEqual(rows.occasion.values, ['Wedding', 'Wedding Cakes']);
+  assert.match(rows.rating.values[1], /4\.5 \/ 5 \(2 reviews\)/);
+  assert.equal(rows.rating.values[0], 'No reviews yet');
+});
+
+test('sizes and flavours in a different order are not a difference', async () => {
+  const { buildCompareRows } = await import('../src/lib/compare.ts');
+  const base = { slug: 'a', name: 'A', price: 1, category: 'wedding', image: '', sizes: ['6"', '8"'], flavors: ['Vanilla', 'Chocolate'], occasionName: 'Wedding', reviewSummary: { average: 0, count: 0 } };
+  const rowsFor = (other) => Object.fromEntries(buildCompareRows([base, { ...base, slug: 'b', ...other }]).map((r) => [r.key, r]));
+  const same = rowsFor({ sizes: ['8"', '6"'], flavors: ['chocolate', 'Vanilla'] });
+  assert.equal(same.sizes.differs, false);
+  assert.equal(same.flavors.differs, false);
+  assert.deepEqual(same.sizes.values, ['6", 8"', '8", 6"']);
+  assert.equal(rowsFor({ flavors: ['Vanilla'] }).flavors.differs, true);
+});
+
+test('a compare link never discards a saved shortlist', async () => {
+  const { reconcileShortlist } = await import('../src/lib/compare.ts');
+  const check = (saved, requested, available, kept, adopt) =>
+    assert.deepEqual(reconcileShortlist(saved, requested, available), { kept, adopt });
+  check([], ['a', 'b'], ['a', 'b'], [], true); // nothing saved yet
+  check(['b', 'a'], ['a', 'b'], ['a', 'b'], ['b', 'a'], true); // same cakes, other order
+  check(['a', 'b'], ['a', 'b', 'c'], ['a', 'b', 'c'], ['a', 'b'], true); // one added
+  check(['a', 'x'], ['a', 'b'], ['a', 'b'], ['a', 'x'], false); // partial overlap
+  check(['x', 'y'], [], [], ['x', 'y'], false); // junk or empty link
+  check(['a', 'gone'], ['a', 'gone'], ['a'], ['a'], true); // unpublished cake is dropped
+  check(['x', 'gone'], ['a', 'gone'], ['a'], ['x'], false); // dropped, but x is still protected
+});
+
+test('deleted sizes never show as raw ids', async () => {
+  const { resolveSizeNames } = await import('../src/lib/cake-sizes.ts');
+  const live = 'cmb2x0k3p0000v8l4h2r9t6qz';
+  const deleted = 'cmb2x0k3p0001v8l4h2r9t6qz';
+  assert.deepEqual(resolveSizeNames([live, deleted, '10"', 'custom'], new Map([[live, '8"']])), ['8"', '10"', 'custom']);
+});
+
+test('servings show only for sizes where they were entered', async () => {
+  const { servingsBySize } = await import('../src/lib/cake-sizes.ts');
+  const { buildCompareRows, sizeLabel } = await import('../src/lib/compare.ts');
+  const sizeServings = servingsBySize([{ name: '8"', servings: 20 }, { name: '10"', servings: null }, { name: '12"', servings: 0 }]);
+  assert.deepEqual(sizeServings, { '8"': 20 });
+  assert.equal(sizeLabel('8"', sizeServings), '8" (serves about 20)');
+  assert.equal(sizeLabel('10"', sizeServings), '10"');
+  const cake = { slug: 'a', name: 'A', price: 1, category: 'wedding', image: '', description: '', sizes: ['8"', '10"'], sizeServings, flavors: [], occasionName: null, reviewSummary: { average: 0, count: 0 } };
+  assert.equal(buildCompareRows([cake]).find((r) => r.key === 'sizes').values[0], '8" (serves about 20), 10"');
+});
+
+test('top rated needs a clear, well-reviewed winner', async () => {
+  const { pickTopRated } = await import('../src/lib/compare.ts');
+  const pick = (...summaries) => pickTopRated(summaries.map(([average, count], n) => ({ slug: 'abc'[n], reviewSummary: { average, count } })));
+  assert.equal(pick([4.2, 9], [4.8, 30]), 'b');
+  assert.equal(pick([4.2, 9], [4.8, 3], [0, 0]), 'b');
+  assert.equal(pick([5, 1], [4.8, 30]), null); // highest average, too few reviews
+  assert.equal(pick([4.81, 9], [4.79, 9]), null); // both display as 4.8
+  assert.equal(pick([5, 12], [0, 0]), null); // nothing to beat
+  assert.equal(pick([0, 0], [0, 0]), null);
+});
+
+test('long descriptions are cut at a word', async () => {
+  const { shorten } = await import('../src/lib/compare.ts');
+  assert.equal(shorten('  Short\n text. '), 'Short text.');
+  assert.equal(shorten('Soft sponge, with cream', 14), 'Soft sponge…');
+  assert.equal(shorten('x'.repeat(20), 5), 'xxxxx…');
+});
+
+test('the WhatsApp question lists each cake, chosen options and the link', async () => {
+  const { buildWhatsAppCompareMessage } = await import('../src/lib/whatsapp.ts');
+  const text = buildWhatsAppCompareMessage([
+    { name: 'Red Velvet', listedPrice: 'UGX 120,000', size: '8"', flavor: '' },
+    { name: 'Marble', listedPrice: 'UGX 90,000' },
+  ], 'https://example.com/c?ids=a,b');
+  assert.match(text, /1\. Red Velvet\n• Listed price \(to be confirmed\): UGX 120,000\n• Size: 8"\n2\. Marble/);
+  assert.doesNotMatch(text, /Flavour|undefined/);
+  assert.ok(text.includes('\nhttps://example.com/c?ids=a,b\n'));
+});
+
+test('comparison previews name the cakes and use a light photo', async () => {
+  const { comparisonPreview, previewImage } = await import('../src/lib/link-preview.ts');
+  const root = 'https://res.cloudinary.com/demo/image/upload/';
+  const small = root + 'c_limit,w_1200,h_1200,q_auto,f_jpg/v12/tarto/products/a.png';
+  assert.equal(previewImage(root + 'v12/tarto/products/a.png'), small);
+  assert.equal(previewImage(small), small); // never resized twice
+  assert.equal(previewImage('/images/a.jpg'), '/images/a.jpg');
+  assert.deepEqual(comparisonPreview([{ name: 'A', image: '' }, { name: 'B', image: '/b.jpg' }]), { title: 'A vs B', image: { url: '/b.jpg', alt: 'B' } });
+  assert.equal(comparisonPreview([{ name: 'A', image: '' }, { name: 'B', image: '' }]).image, null);
+  assert.equal(comparisonPreview([{ name: 'A', image: '/a.jpg' }]), null);
+});

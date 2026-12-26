@@ -1,3 +1,4 @@
+import CompareTray from "@/components/CompareTray";
 import RequestBasket from "@/components/RequestBasket";
 import { prisma } from "@/lib/prisma";
 import { getPublishedCakes } from "@/lib/public-cakes";
@@ -28,6 +29,7 @@ export default async function SiteLayout({
         {children}
       </main>
       <Footer />
+      <CompareTray />
       <RequestBasket cakes={cakes.map(c=>({name:c.name}))} occasions={occasions} sizes={sizes.map(s=>s.name)} flavors={flavors.map(f=>f.name)} />
     </div>
   );

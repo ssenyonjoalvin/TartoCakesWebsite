@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+import CompareSync from "@/components/CompareSync";
 import CompareTable from "@/components/CompareTable";
 import { ButtonLink } from "@/components/ui/Button";
-import { compareHref, parseCompareIds, type CompareCake } from "@/lib/compare";
+import { COMPARE_HEADING_ID, compareHref, parseCompareIds, type CompareCake } from "@/lib/compare";
 import { getPublishedCakes } from "@/lib/public-cakes";
 import { absoluteUrl } from "@/lib/site-url";
 
@@ -22,7 +23,8 @@ export default async function ComparePage({ searchParams }: Props) {
 
   // Keep the order from the URL, and silently drop unknown or unpublished cakes.
   const bySlug = new Map(allCakes.map((cake) => [cake.slug, cake]));
-  const cakes: CompareCake[] = parseCompareIds(params.ids).flatMap((slug) => {
+  const requested = parseCompareIds(params.ids);
+  const cakes: CompareCake[] = requested.flatMap((slug) => {
     const cake = bySlug.get(slug);
     if (!cake) return [];
     // Pass only what the table shows, not the whole cake record.
@@ -33,7 +35,11 @@ export default async function ComparePage({ searchParams }: Props) {
   return (
     <section className="bg-tarto-cream py-8 lg:py-12">
       <div className="site-container">
-        <h1 className="text-center text-3xl font-bold tracking-tight text-tarto-ink sm:text-4xl">
+        <h1
+          id={COMPARE_HEADING_ID}
+          tabIndex={-1}
+          className="text-center text-3xl font-bold tracking-tight text-tarto-ink outline-none sm:text-4xl"
+        >
           Compare Cakes
         </h1>
         <p className="mx-auto mt-2 max-w-2xl text-center text-tarto-ink/70">
@@ -42,6 +48,10 @@ export default async function ComparePage({ searchParams }: Props) {
         </p>
 
         <div className="mt-8">
+          <CompareSync
+            requested={requested}
+            cakes={cakes.map(({ slug, name, image }) => ({ slug, name, image }))}
+          />
           {cakes.length >= 2 ? (
             <CompareTable cakes={cakes} shareUrl={absoluteUrl(compareHref(cakes.map((c) => c.slug)))} />
           ) : (

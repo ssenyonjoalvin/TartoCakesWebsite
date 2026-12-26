@@ -36,11 +36,13 @@ export default function CompareTray() {
       aria-label="Cakes to compare"
       className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 right-20 z-40 rounded-2xl border border-black/10 bg-white p-3 shadow-[0_12px_40px_rgba(0,0,0,0.18)] sm:bottom-6 sm:left-6 sm:right-auto sm:w-[26rem] print:hidden"
     >
-      {notice ? (
-        <p role="status" className="mb-2 text-xs font-semibold text-tarto-red">
-          {notice}
-        </p>
-      ) : null}
+      {/* Always in the page, so screen readers notice when the text changes. */}
+      <p
+        role="status"
+        className={notice ? "mb-2 text-xs font-semibold text-tarto-red" : "sr-only"}
+      >
+        {notice}
+      </p>
       <div className="flex items-center gap-3">
         <ul className="flex gap-2">
           {Array.from({ length: MAX_COMPARE }, (_, n) => items[n]).map((item, n) =>
@@ -57,7 +59,7 @@ export default function CompareTray() {
                   type="button"
                   onClick={() => compareStore.remove(item.slug)}
                   aria-label={`Remove ${item.name} from compare`}
-                  className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-tarto-ink text-xs leading-none text-white"
+                  className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-tarto-ink text-xs leading-none text-white"
                 >
                   ×
                 </button>

@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { CACHE_SECONDS, CACHE_TAGS } from "@/lib/cache-tags";
+import { resolveSizeNames } from "@/lib/cake-sizes";
 import { prisma } from "@/lib/prisma";
 import type { Cake } from "@/data/cakes";
 import {
@@ -51,7 +52,7 @@ async function loadPublishedCakes(): Promise<PublicCake[]> {
       image: cake.image || images[0] || "",
       images: images.length > 0 ? images : cake.image ? [cake.image] : [],
       description: cake.description,
-      sizes: rawSizes.map((value) => sizeNameById.get(value) ?? value),
+      sizes: resolveSizeNames(rawSizes, sizeNameById),
       flavors:
         flavors.length > 0
           ? flavors

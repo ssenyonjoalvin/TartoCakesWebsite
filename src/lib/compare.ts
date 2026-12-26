@@ -8,6 +8,8 @@ import type { PublicCake } from "@/lib/public-cakes";
 
 export const MAX_COMPARE = 3;
 export const COMPARE_PATH = "/cakes/compare";
+/** The compare page heading: it takes focus when the table goes away. */
+export const COMPARE_HEADING_ID = "compare-heading";
 
 // Same shape the admin's slugify() produces: lowercase words joined by "-".
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -35,6 +37,26 @@ export function parseCompareIds(raw: string | string[] | undefined): string[] {
  */
 export function compareHref(slugs: string[]) {
   return `${COMPARE_PATH}?ids=${parseCompareIds(slugs).join(",")}`;
+}
+
+/**
+ * Decides what opening a compare link does to the saved shortlist. The URL
+ * says what the page shows; the shortlist belongs to the shopper, so it only
+ * follows the URL when nothing they saved would be lost.
+ *
+ * - `kept`: the shortlist without cakes this page found to be gone
+ *   (requested in the URL, but unknown or unpublished).
+ * - `adopt`: true when every kept cake is also on the page.
+ */
+export function reconcileShortlist(
+  saved: string[],
+  requested: string[],
+  available: string[]
+) {
+  const kept = saved.filter(
+    (slug) => !requested.includes(slug) || available.includes(slug)
+  );
+  return { kept, adopt: kept.every((slug) => available.includes(slug)) };
 }
 
 export type CompareCake = Pick<
@@ -65,6 +87,12 @@ function list(values: string[] | undefined) {
   return values && values.length > 0 ? values.join(", ") : MISSING;
 }
 
+/** Same options in another order (or letter case) count as the same. */
+function listKey(values: string[] | undefined) {
+  const unique = new Set((values ?? []).map((v) => v.trim().toLowerCase()));
+  return JSON.stringify([...unique].sort());
+}
+
 function rating({ reviewSummary }: CompareCake) {
   const { average = 0, count = 0 } = reviewSummary ?? {};
   if (count === 0) return "No reviews yet";
@@ -76,7 +104,8 @@ function rating({ reviewSummary }: CompareCake) {
  * value per cake. Missing data shows as "—" so every column lines up.
  */
 export function buildCompareRows(cakes: CompareCake[]): CompareRow[] {
-  const rows: Omit<CompareRow, "differs">[] = [
+  // `keys` replaces `values` when deciding whether a row differs.
+  const rows: (Omit<CompareRow, "differs"> & { keys?: string[] })[] = [
     { key: "price", label: "Price", values: cakes.map((c) => formatCakePrice(c)) },
     // Occasions and categories carry the same names ("Wedding Cakes"), so one
     // row is enough: the occasion, or the category when there is none.
@@ -85,9 +114,22 @@ export function buildCompareRows(cakes: CompareCake[]): CompareRow[] {
       label: "Occasion",
       values: cakes.map((c) => c.occasionName || categoryLabels[c.category] || MISSING),
     },
-    { key: "sizes", label: "Sizes", values: cakes.map((c) => list(c.sizes)) },
-    { key: "flavors", label: "Flavours", values: cakes.map((c) => list(c.flavors)) },
+    {
+      key: "sizes",
+      label: "Sizes",
+      values: cakes.map((c) => list(c.sizes)),
+      keys: cakes.map((c) => listKey(c.sizes)),
+    },
+    {
+      key: "flavors",
+      label: "Flavours",
+      values: cakes.map((c) => list(c.flavors)),
+      keys: cakes.map((c) => listKey(c.flavors)),
+    },
     { key: "rating", label: "Rating", values: cakes.map(rating) },
   ];
-  return rows.map((row) => ({ ...row, differs: new Set(row.values).size > 1 }));
+  return rows.map(({ keys, ...row }) => ({
+    ...row,
+    differs: new Set(keys ?? row.values).size > 1,
+  }));
 }

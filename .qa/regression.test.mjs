@@ -92,3 +92,34 @@ test('compare rows line up attributes and flag differences', async () => {
   assert.match(rows.rating.values[1], /4\.5 \/ 5 \(2 reviews\)/);
   assert.equal(rows.rating.values[0], 'No reviews yet');
 });
+
+test('sizes and flavours in a different order are not a difference', async () => {
+  const { buildCompareRows } = await import('../src/lib/compare.ts');
+  const base = { slug: 'a', name: 'A', price: 1, category: 'wedding', image: '', sizes: ['6"', '8"'], flavors: ['Vanilla', 'Chocolate'], occasionName: 'Wedding', reviewSummary: { average: 0, count: 0 } };
+  const rowsFor = (other) => Object.fromEntries(buildCompareRows([base, { ...base, slug: 'b', ...other }]).map((r) => [r.key, r]));
+  const same = rowsFor({ sizes: ['8"', '6"'], flavors: ['chocolate', 'Vanilla'] });
+  assert.equal(same.sizes.differs, false);
+  assert.equal(same.flavors.differs, false);
+  assert.deepEqual(same.sizes.values, ['6", 8"', '8", 6"']);
+  assert.equal(rowsFor({ flavors: ['Vanilla'] }).flavors.differs, true);
+});
+
+test('a compare link never discards a saved shortlist', async () => {
+  const { reconcileShortlist } = await import('../src/lib/compare.ts');
+  const check = (saved, requested, available, kept, adopt) =>
+    assert.deepEqual(reconcileShortlist(saved, requested, available), { kept, adopt });
+  check([], ['a', 'b'], ['a', 'b'], [], true); // nothing saved yet
+  check(['b', 'a'], ['a', 'b'], ['a', 'b'], ['b', 'a'], true); // same cakes, other order
+  check(['a', 'b'], ['a', 'b', 'c'], ['a', 'b', 'c'], ['a', 'b'], true); // one added
+  check(['a', 'x'], ['a', 'b'], ['a', 'b'], ['a', 'x'], false); // partial overlap
+  check(['x', 'y'], [], [], ['x', 'y'], false); // junk or empty link
+  check(['a', 'gone'], ['a', 'gone'], ['a'], ['a'], true); // unpublished cake is dropped
+  check(['x', 'gone'], ['a', 'gone'], ['a'], ['x'], false); // dropped, but x is still protected
+});
+
+test('deleted sizes never show as raw ids', async () => {
+  const { resolveSizeNames } = await import('../src/lib/cake-sizes.ts');
+  const live = 'cmb2x0k3p0000v8l4h2r9t6qz';
+  const deleted = 'cmb2x0k3p0001v8l4h2r9t6qz';
+  assert.deepEqual(resolveSizeNames([live, deleted, '10"', 'custom'], new Map([[live, '8"']])), ['8"', '10"', 'custom']);
+});

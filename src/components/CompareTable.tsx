@@ -3,10 +3,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useOptimistic, useRef, useState } from "react";
 import StarRating from "@/components/StarRating";
 import { Button, buttonClasses } from "@/components/ui/Button";
-import { buildCompareRows, compareHref, type CompareCake } from "@/lib/compare";
+import { COMPARE_HEADING_ID, buildCompareRows, compareHref, type CompareCake } from "@/lib/compare";
 import { compareStore } from "@/lib/compare-store";
 
 type Props = {
@@ -20,19 +20,37 @@ export default function CompareTable({ cakes, shareUrl }: Props) {
   const [onlyDifferences, setOnlyDifferences] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // The URL is the source of truth on this page. Copy it into the shortlist
-  // so someone who opened a shared link can keep adding or removing cakes.
-  useEffect(() => {
-    compareStore.replace(cakes.map(({ slug, name, image }) => ({ slug, name, image })));
-  }, [cakes]);
+  // The URL is the source of truth, but it only changes once the server has
+  // answered. Until then, hide the removed column straight away.
+  const [visible, hide] = useOptimistic(cakes, (list, slug: string) =>
+    list.filter((c) => c.slug !== slug)
+  );
 
-  const rows = buildCompareRows(cakes);
+  // Removing a column removes the focused button with it. Move focus to the
+  // button that takes its place instead of losing it to the top of the page.
+  const table = useRef<HTMLTableElement>(null);
+  const focusColumn = useRef<number | null>(null);
+  useEffect(() => {
+    if (focusColumn.current === null) return;
+    const buttons = table.current?.querySelectorAll<HTMLElement>("[data-remove]");
+    buttons?.[Math.min(focusColumn.current, buttons.length - 1)]?.focus();
+    focusColumn.current = null;
+  }, [visible.length]);
+
+  const rows = buildCompareRows(visible);
   const shown = onlyDifferences ? rows.filter((row) => row.differs) : rows;
-  const slugs = cakes.map((c) => c.slug);
+  const slugs = visible.map((c) => c.slug);
 
   function remove(slug: string) {
-    compareStore.remove(slug);
-    router.replace(compareHref(slugs.filter((s) => s !== slug)), { scroll: false });
+    const left = slugs.filter((s) => s !== slug);
+    compareStore.removeFromPage(slug, slugs);
+    // Below two cakes the page swaps the table for a message.
+    if (left.length < 2) document.getElementById(COMPARE_HEADING_ID)?.focus();
+    else focusColumn.current = slugs.indexOf(slug);
+    startTransition(() => {
+      hide(slug);
+      router.replace(compareHref(left), { scroll: false });
+    });
   }
 
   const shareText = `Which cake do you like best? ${cakes.map((c) => c.name).join(" vs ")}`;
@@ -44,8 +62,10 @@ export default function CompareTable({ cakes, shareUrl }: Props) {
       try {
         await navigator.share({ title: "Compare cakes – Tarto", text, url });
         return;
-      } catch {
-        // Cancelled or blocked: fall back to copying the link.
+      } catch (error) {
+        // The shopper closed the share sheet: leave their clipboard alone.
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        // Sharing is blocked here: fall back to copying the link.
       }
     }
     try {
@@ -104,21 +124,24 @@ export default function CompareTable({ cakes, shareUrl }: Props) {
         </div>
       </div>
 
-      {/* Scrolls sideways on phones; the attribute column stays pinned. */}
+      {/* Two cakes fit on a phone. Three scroll sideways; the attribute column stays pinned. */}
       <div className="overflow-x-auto rounded-2xl border border-black/10 bg-white">
-        <table className="w-full min-w-[36rem] table-fixed border-collapse text-sm">
-          <caption className="sr-only">Side-by-side comparison of {cakes.length} cakes</caption>
+        <table
+          ref={table}
+          className={`w-full table-fixed border-collapse text-sm ${visible.length > 2 ? "min-w-[36rem]" : ""}`}
+        >
+          <caption className="sr-only">Side-by-side comparison of {visible.length} cakes</caption>
           <colgroup>
-            <col className="w-28 sm:w-40" />
-            {cakes.map((cake) => (
+            <col className="w-[5.75rem] sm:w-40" />
+            {visible.map((cake) => (
               <col key={cake.slug} />
             ))}
           </colgroup>
           <thead>
             <tr>
               <td className="sticky left-0 z-10 bg-white" />
-              {cakes.map((cake) => (
-                <th key={cake.slug} scope="col" className="p-3 text-left align-top font-normal">
+              {visible.map((cake) => (
+                <th key={cake.slug} scope="col" className="p-2 sm:p-3 text-left align-top font-normal">
                   <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-[#f7efe3]">
                     {cake.image ? (
                       <Image
@@ -135,6 +158,7 @@ export default function CompareTable({ cakes, shareUrl }: Props) {
                     )}
                     <button
                       type="button"
+                      data-remove
                       onClick={() => remove(cake.slug)}
                       aria-label={`Remove ${cake.name} from the comparison`}
                       className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-lg leading-none text-tarto-ink shadow hover:bg-tarto-red hover:text-white"
@@ -144,7 +168,7 @@ export default function CompareTable({ cakes, shareUrl }: Props) {
                   </div>
                   <Link
                     href={`/cakes/${cake.slug}`}
-                    className="mt-3 block text-base font-bold text-tarto-ink hover:text-tarto-red"
+                    className="mt-3 block break-words text-sm font-bold text-tarto-ink hover:text-tarto-red sm:text-base"
                   >
                     {cake.name}
                   </Link>
@@ -155,7 +179,7 @@ export default function CompareTable({ cakes, shareUrl }: Props) {
           <tbody>
             {shown.length === 0 ? (
               <tr>
-                <td colSpan={cakes.length + 1} className="p-6 text-center text-tarto-ink/70">
+                <td colSpan={visible.length + 1} className="p-6 text-center text-tarto-ink/70">
                   These cakes share the same details. The photos are the difference!
                 </td>
               </tr>
@@ -164,18 +188,18 @@ export default function CompareTable({ cakes, shareUrl }: Props) {
                 <tr key={row.key} className="border-t border-black/5">
                   <th
                     scope="row"
-                    className="sticky left-0 z-10 bg-white p-3 text-left align-top text-xs font-bold uppercase tracking-wide text-tarto-ink/60"
+                    className="sticky left-0 z-10 bg-white p-2 text-left align-top text-[0.7rem] font-bold uppercase sm:p-3 sm:text-xs sm:tracking-wide text-tarto-ink/60"
                   >
                     {row.label}
                   </th>
                   {row.values.map((value, n) => (
                     <td
-                      key={cakes[n].slug}
-                      className={`p-3 align-top text-tarto-ink ${row.key === "price" ? "font-bold text-tarto-red" : ""} ${row.differs && !onlyDifferences ? "bg-tarto-cream/60" : ""}`}
+                      key={visible[n].slug}
+                      className={`break-words p-2 align-top text-tarto-ink sm:p-3 ${row.key === "price" ? "font-bold text-tarto-red" : ""} ${row.differs && !onlyDifferences ? "bg-tarto-cream/60" : ""}`}
                     >
-                      {row.key === "rating" && (cakes[n].reviewSummary?.count ?? 0) > 0 ? (
+                      {row.key === "rating" && (visible[n].reviewSummary?.count ?? 0) > 0 ? (
                         <span className="flex flex-col gap-1">
-                          <StarRating value={cakes[n].reviewSummary.average} />
+                          <StarRating value={visible[n].reviewSummary.average} />
                           <span className="text-xs text-tarto-ink/70">{value}</span>
                         </span>
                       ) : (
@@ -188,16 +212,16 @@ export default function CompareTable({ cakes, shareUrl }: Props) {
             )}
             <tr className="border-t border-black/5">
               <td className="sticky left-0 z-10 bg-white" />
-              {cakes.map((cake) => (
-                <td key={cake.slug} className="p-3 align-top">
+              {visible.map((cake) => (
+                <td key={cake.slug} className="p-2 align-top sm:p-3">
                   {/* Side by side when the column is wide enough; stacks in narrow phone columns. */}
                   <div className="flex flex-wrap items-center gap-2">
                     {/* RequestBasket intercepts /contact?cake=… links and opens the drawer. */}
                     <Link
                       href={`/contact?cake=${encodeURIComponent(cake.name)}`}
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-tarto-red px-3.5 text-xs font-bold text-white transition hover:bg-tarto-red/90"
+                      className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-tarto-red px-2 text-center sm:w-auto sm:px-3.5 text-xs font-bold text-white transition hover:bg-tarto-red/90"
                     >
-                      <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <svg viewBox="0 0 24 24" className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M6 7h12l-1 13H7L6 7Z" />
                         <path d="M9 7V6a3 3 0 0 1 6 0v1" />
                       </svg>
@@ -205,7 +229,7 @@ export default function CompareTable({ cakes, shareUrl }: Props) {
                     </Link>
                     <Link
                       href={`/cakes/${cake.slug}`}
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-black/15 bg-white px-3.5 text-xs font-semibold text-tarto-ink transition hover:border-tarto-ink"
+                      className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-black/15 bg-white px-2 sm:w-auto sm:px-3.5 text-xs font-semibold text-tarto-ink transition hover:border-tarto-ink"
                     >
                       View details
                       <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

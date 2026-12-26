@@ -1,12 +1,14 @@
 // Walks the compare flow: card toggles, tray limit, compare page, remove, request drawer, mobile.
+// Set BASE_URL to test another address (default http://localhost:3000).
 const {chromium}=require('playwright');
+const BASE=process.env.BASE_URL||'http://localhost:3000';
 (async()=>{
  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  const errors=[];
  try{
   const page=await browser.newPage();
   page.on('pageerror',e=>errors.push(e.message));
-  await page.goto('http://localhost:3000/cakes',{waitUntil:'networkidle'});
+  await page.goto(BASE+'/cakes',{waitUntil:'networkidle'});
   await page.evaluate(()=>localStorage.removeItem('tarto-compare-v1'));
   await page.reload({waitUntil:'networkidle'});
   // Each card has a "Compare <cake name>" checkbox; pick the first unticked one.
@@ -47,17 +49,86 @@ const {chromium}=require('playwright');
   const picked=await d.locator('select').first().inputValue();
   if(picked!==names[0])throw Error(`Drawer cake "${picked}" != "${names[0]}"`);
   await page.keyboard.press('Escape');
-  // Phone width: table scrolls sideways, label column stays pinned.
-  await page.setViewportSize({width:375,height:800});
+  // Phone width: two cakes fit without scrolling sideways.
   const scroller=page.locator('table').locator('xpath=..');
-  const wide=await scroller.evaluate(e=>e.scrollWidth>e.clientWidth);
-  if(!wide)throw Error('Expected the table to scroll sideways on mobile');
+  const overflow=()=>scroller.evaluate(e=>e.scrollWidth-e.clientWidth);
+  for(const width of [375,320]){
+   await page.setViewportSize({width,height:800});
+   if(await overflow()>0)throw Error(`Two cakes should fit at ${width}px`);
+   const spill=await page.locator('table a, table td, table th').evaluateAll(els=>els.filter(e=>e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).display!=='inline').map(e=>e.textContent));
+   if(spill.length)throw Error(`Text spills out at ${width}px: ${spill.join(' | ')}`);
+  }
+  await page.setViewportSize({width:375,height:800});
+  await page.screenshot({path:process.argv[2]||'compare-mobile.png',fullPage:false});
+
+  // From here on, open links directly with a known shortlist.
+  const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tarto-compare-v1')||'[]').map(i=>i.slug).join());
+  const open=async(ids,shortlist)=>{
+   await page.evaluate(list=>localStorage.setItem('tarto-compare-v1',JSON.stringify(list.map(slug=>({slug,name:slug,image:''})))),shortlist);
+   await page.goto(`${BASE}/cakes/compare?ids=${ids.join()}`,{waitUntil:'networkidle'});
+  };
+  const expectSaved=async(want,why)=>{const got=await saved();if(got!==want.join())throw Error(`${why}: expected "${want}", got "${got}"`);};
+  const columns=n=>page.waitForFunction(n=>document.querySelectorAll('thead th').length===n&&new URL(location.href).searchParams.get('ids').split(',').length===n,n);
+  await page.goto(BASE+'/cakes',{waitUntil:'networkidle'});
+  const slugs=await page.locator('article a[aria-label^="View details"]').evaluateAll(a=>[...new Set(a.map(e=>e.pathname.split('/').pop()))]);
+  if(slugs.length<5)throw Error('Need at least 5 published cakes');
+  const [a,b,c,d1,e1]=slugs;
+
+  // Three cakes scroll sideways and the label column stays pinned.
+  await open([a,b,c],[]);
+  await expectSaved([a,b,c],'An empty shortlist follows the link');
+  if(await overflow()<=0)throw Error('Three cakes should scroll sideways on a phone');
   await scroller.evaluate(e=>{e.scrollLeft=200;});
   const x=await page.locator('tbody th[scope=row]').first().evaluate(e=>e.getBoundingClientRect().left-e.closest('div').getBoundingClientRect().left);
   if(Math.abs(x)>2)throw Error(`Label column moved ${x}px`);
-  await page.screenshot({path:process.argv[2]||'compare-mobile.png',fullPage:false});
+  await page.setViewportSize({width:1280,height:800});
+  // Removing a column moves focus to the button that takes its place.
+  const removers=page.locator('[data-remove]');
+  const nextLabel=await removers.nth(1).getAttribute('aria-label');
+  await removers.first().focus();await page.keyboard.press('Enter');await columns(2);
+  const focused=await page.evaluate(()=>document.activeElement.getAttribute('aria-label'));
+  if(focused!==nextLabel)throw Error(`Focus went to "${focused}", expected "${nextLabel}"`);
+  await expectSaved([b,c],'Removing from my own comparison');
+  // Below two cakes the table goes, and focus moves to the heading.
+  await page.keyboard.press('Enter');
+  await page.getByText(/Pick at least one more cake/).waitFor();
+  if(await page.evaluate(()=>document.activeElement.id)!=='compare-heading')throw Error('Focus should move to the heading');
+  await expectSaved([c],'Removing down to one cake');
+
+  // Someone else's comparison leaves my shortlist alone until I save it.
+  const notMine=page.getByText('Your own shortlist is unchanged.');
+  await open([a,b,c],[d1,e1]);
+  await notMine.waitFor();await expectSaved([d1,e1],'Opening another comparison');
+  await page.getByRole('button',{name:/from the comparison/}).first().click();await columns(2);
+  await notMine.waitFor();await expectSaved([d1,e1],'Removing a column on it');
+  await page.getByRole('link',{name:'Open my shortlist'}).click();
+  await page.waitForURL(u=>u.searchParams.get('ids')===`${d1},${e1}`);
+  await notMine.waitFor({state:'detached'}).catch(()=>{throw Error('My own shortlist should show no message');});
+  await open([a,b],[d1,e1]);
+  await page.getByRole('button',{name:'Save these cakes'}).click();
+  await page.getByText('These cakes are now your shortlist.').waitFor();
+  await expectSaved([a,b],'Saving another comparison');
+
+  // An unpublished cake leaves the shortlist, even when only one cake is left.
+  await open([a,'no-such-cake'],[a,'no-such-cake']);
+  await page.getByText(/Pick at least one more cake/).waitFor();
+  await expectSaved([a],'Unpublished cake');
+
+  // Closing the share sheet does nothing; a blocked share copies the link.
+  await open([a,b],[]);
+  for(const [error,copies] of [['AbortError',0],['NotAllowedError',1]]){
+   await page.evaluate(name=>{
+    window.__copied=0;
+    navigator.share=async()=>{throw new DOMException('x',name);};
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{window.__copied++;}}});
+   },error);
+   await page.getByRole('button',{name:'Share this comparison'}).click();
+   await page.waitForTimeout(200);
+   const copied=await page.evaluate(()=>window.__copied);
+   if(copied!==copies)throw Error(`${error}: copied ${copied} times, expected ${copies}`);
+  }
   // Junk ids never crash.
-  await page.goto('http://localhost:3000/cakes/compare?ids=bogus,%3Cscript%3E',{waitUntil:'networkidle'});
+  await page.goto(BASE+'/cakes/compare?ids=bogus,%3Cscript%3E',{waitUntil:'networkidle'});
   await page.getByText('Pick at least two cakes to compare.').waitFor();
   if(errors.length)throw Error(`Page errors: ${errors.join('; ')}`);
   console.log('compare smoke: OK',names);

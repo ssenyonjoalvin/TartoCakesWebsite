@@ -1,4 +1,4 @@
-import { MAX_COMPARE } from "@/lib/compare";
+import { MAX_COMPARE, reconcileShortlist } from "@/lib/compare";
 
 /**
  * The compare shortlist as an external store, the same pattern as
@@ -108,13 +108,42 @@ export const compareStore = {
     commit({ items: items.filter((i) => i.slug !== slug), notice: "" });
   },
 
-  /** Replaces the shortlist, e.g. with the cakes from a shared link. */
+  /**
+   * Removes a column's cake, but only when the page is showing the shopper's
+   * own shortlist. On someone else's comparison the shortlist is untouched.
+   */
+  removeFromPage(slug: string, pageSlugs: string[]) {
+    const saved = current().items.map((i) => i.slug);
+    if (reconcileShortlist(saved, [], pageSlugs).adopt) compareStore.remove(slug);
+  },
+
+  /** Replaces the shortlist, also refreshing changed names and photos. */
   replace(items: CompareItem[]) {
     const next = items.slice(0, MAX_COMPARE);
+    const { items: old } = current();
     const same =
-      next.length === current().items.length &&
-      next.every((i, n) => i.slug === current().items[n].slug);
+      next.length === old.length &&
+      next.every(
+        (i, n) =>
+          i.slug === old[n].slug && i.name === old[n].name && i.image === old[n].image
+      );
     if (!same) commit({ items: next, notice: "" });
+  },
+
+  /**
+   * Called when a compare link opens. `requested` is every slug in the URL,
+   * `available` the cakes that still exist. See reconcileShortlist().
+   */
+  syncWithPage(requested: string[], available: CompareItem[]) {
+    const { items } = current();
+    const { kept, adopt } = reconcileShortlist(
+      items.map((i) => i.slug),
+      requested,
+      available.map((i) => i.slug)
+    );
+    compareStore.replace(
+      adopt ? available : items.filter((i) => kept.includes(i.slug))
+    );
   },
 
   dismissNotice() {

@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { CACHE_SECONDS, CACHE_TAGS } from "@/lib/cache-tags";
-import { resolveSizeNames } from "@/lib/cake-sizes";
+import { resolveSizeNames, servingsBySize } from "@/lib/cake-sizes";
 import { prisma } from "@/lib/prisma";
 import type { Cake } from "@/data/cakes";
 import {
@@ -12,6 +12,8 @@ import {
 
 export type PublicCake = Cake & {
   images: string[];
+  /** Servings by size name; only sizes with servings entered in the admin. */
+  sizeServings: Record<string, number>;
   occasionName: string | null;
   occasionSlug: string | null;
   reviewSummary: ReviewSummary;
@@ -29,7 +31,7 @@ async function loadPublishedCakes(): Promise<PublicCake[]> {
     orderBy: [{ featured: "desc" }, { name: "asc" }],
   });
   const sizes = await prisma.cakeSize.findMany({
-    select: { id: true, name: true },
+    select: { id: true, name: true, servings: true },
   });
 
   const sizeNameById = new Map(sizes.map((size) => [size.id, size.name]));
@@ -42,6 +44,7 @@ async function loadPublishedCakes(): Promise<PublicCake[]> {
     const rawSizes = asStringArray(cake.sizes);
     const flavors = asStringArray(cake.flavors);
     const flavorName = cake.flavor?.name;
+    const sizeNames = resolveSizeNames(rawSizes, sizeNameById);
 
     return {
       id: cake.id,
@@ -52,7 +55,10 @@ async function loadPublishedCakes(): Promise<PublicCake[]> {
       image: cake.image || images[0] || "",
       images: images.length > 0 ? images : cake.image ? [cake.image] : [],
       description: cake.description,
-      sizes: resolveSizeNames(rawSizes, sizeNameById),
+      sizes: sizeNames,
+      sizeServings: servingsBySize(
+        sizes.filter((size) => sizeNames.includes(size.name))
+      ),
       flavors:
         flavors.length > 0
           ? flavors
@@ -74,7 +80,9 @@ async function loadPublishedCakes(): Promise<PublicCake[]> {
  * - React cache() dedupes calls within a single render.
  */
 export const getPublishedCakes = cache(
-  unstable_cache(loadPublishedCakes, ["published-cakes"], {
+  // Bump the version when PublicCake changes shape, so a deployment never
+  // reads entries cached by the previous one.
+  unstable_cache(loadPublishedCakes, ["published-cakes-v2"], {
     tags: [CACHE_TAGS.catalog],
     revalidate: CACHE_SECONDS,
   })

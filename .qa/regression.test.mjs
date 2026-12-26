@@ -123,3 +123,43 @@ test('deleted sizes never show as raw ids', async () => {
   const deleted = 'cmb2x0k3p0001v8l4h2r9t6qz';
   assert.deepEqual(resolveSizeNames([live, deleted, '10"', 'custom'], new Map([[live, '8"']])), ['8"', '10"', 'custom']);
 });
+
+test('servings show only for sizes where they were entered', async () => {
+  const { servingsBySize } = await import('../src/lib/cake-sizes.ts');
+  const { buildCompareRows, sizeLabel } = await import('../src/lib/compare.ts');
+  const sizeServings = servingsBySize([{ name: '8"', servings: 20 }, { name: '10"', servings: null }, { name: '12"', servings: 0 }]);
+  assert.deepEqual(sizeServings, { '8"': 20 });
+  assert.equal(sizeLabel('8"', sizeServings), '8" (serves about 20)');
+  assert.equal(sizeLabel('10"', sizeServings), '10"');
+  const cake = { slug: 'a', name: 'A', price: 1, category: 'wedding', image: '', description: '', sizes: ['8"', '10"'], sizeServings, flavors: [], occasionName: null, reviewSummary: { average: 0, count: 0 } };
+  assert.equal(buildCompareRows([cake]).find((r) => r.key === 'sizes').values[0], '8" (serves about 20), 10"');
+});
+
+test('top rated needs a clear, well-reviewed winner', async () => {
+  const { pickTopRated } = await import('../src/lib/compare.ts');
+  const pick = (...summaries) => pickTopRated(summaries.map(([average, count], n) => ({ slug: 'abc'[n], reviewSummary: { average, count } })));
+  assert.equal(pick([4.2, 9], [4.8, 30]), 'b');
+  assert.equal(pick([4.2, 9], [4.8, 3], [0, 0]), 'b');
+  assert.equal(pick([5, 1], [4.8, 30]), null); // highest average, too few reviews
+  assert.equal(pick([4.81, 9], [4.79, 9]), null); // both display as 4.8
+  assert.equal(pick([5, 12], [0, 0]), null); // nothing to beat
+  assert.equal(pick([0, 0], [0, 0]), null);
+});
+
+test('long descriptions are cut at a word', async () => {
+  const { shorten } = await import('../src/lib/compare.ts');
+  assert.equal(shorten('  Short\n text. '), 'Short text.');
+  assert.equal(shorten('Soft sponge, with cream', 14), 'Soft sponge…');
+  assert.equal(shorten('x'.repeat(20), 5), 'xxxxx…');
+});
+
+test('the WhatsApp question lists each cake, chosen options and the link', async () => {
+  const { buildWhatsAppCompareMessage } = await import('../src/lib/whatsapp.ts');
+  const text = buildWhatsAppCompareMessage([
+    { name: 'Red Velvet', listedPrice: 'UGX 120,000', size: '8"', flavor: '' },
+    { name: 'Marble', listedPrice: 'UGX 90,000' },
+  ], 'https://example.com/c?ids=a,b');
+  assert.match(text, /1\. Red Velvet\n• Listed price \(to be confirmed\): UGX 120,000\n• Size: 8"\n2\. Marble/);
+  assert.doesNotMatch(text, /Flavour|undefined/);
+  assert.ok(text.includes('\nhttps://example.com/c?ids=a,b\n'));
+});

@@ -114,6 +114,33 @@ const BASE=process.env.BASE_URL||'http://localhost:3000';
   await page.getByText(/Pick at least one more cake/).waitFor();
   await expectSaved([a],'Unpublished cake');
 
+  // Suggestions fill the free slot, then disappear once the page is full.
+  await open([a],[a]);
+  const suggest=page.getByRole('link',{name:/Add to comparison/});
+  await suggest.first().click();await columns(2);
+  await suggest.first().click();await columns(3);
+  await suggest.first().waitFor({state:'detached'});
+  if((await saved()).split(',').length!==3)throw Error('Suggested cakes should join my shortlist');
+
+  // Chosen options reach the request drawer and the WhatsApp question.
+  await open([a,b],[]);
+  const count=await page.locator('tbody select').first().evaluate(e=>e.closest('td').querySelectorAll('select').length);
+  const selects=page.locator('tbody select');
+  const chosen=[];
+  for(let n=0;n<count;n++){const v=await selects.nth(n).locator('option').last().getAttribute('value');await selects.nth(n).selectOption(v);chosen.push(v);}
+  const ask=page.getByRole('link',{name:'Ask Tarto on WhatsApp'});
+  if(await ask.count()){
+   const message=new URL(await ask.getAttribute('href')).searchParams.get('text');
+   for(const v of chosen)if(!message.includes(v))throw Error(`WhatsApp message is missing "${v}"`);
+  }else console.log('note: no WhatsApp number set, so "Ask Tarto" was not checked');
+  await page.evaluate(()=>localStorage.removeItem('tarto-request-v1'));
+  await page.reload({waitUntil:'networkidle'});
+  for(let n=0;n<count;n++)await selects.nth(n).selectOption(chosen[n]);
+  await page.getByRole('link',{name:'Request this cake'}).first().click();
+  const values=await page.getByRole('dialog').locator('select').evaluateAll(els=>els.map(e=>e.value));
+  for(const v of chosen)if(!values.includes(v))throw Error(`Drawer is missing "${v}"`);
+  await page.keyboard.press('Escape');
+
   // Closing the share sheet does nothing; a blocked share copies the link.
   await open([a,b],[]);
   for(const [error,copies] of [['AbortError',0],['NotAllowedError',1]]){

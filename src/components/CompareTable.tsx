@@ -4,21 +4,34 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useOptimistic, useRef, useState } from "react";
+import CompareOptions, { type Picks } from "@/components/CompareOptions";
 import StarRating from "@/components/StarRating";
+import WhatsAppIcon from "@/components/WhatsAppIcon";
 import { Button, buttonClasses } from "@/components/ui/Button";
-import { COMPARE_HEADING_ID, buildCompareRows, compareHref, type CompareCake } from "@/lib/compare";
+import {
+  COMPARE_HEADING_ID,
+  buildCompareRows,
+  compareHref,
+  pickTopRated,
+  type CompareCake,
+} from "@/lib/compare";
 import { compareStore } from "@/lib/compare-store";
+import { formatCakePrice } from "@/lib/pricing";
+import { buildWhatsAppCompareMessage, whatsAppLink } from "@/lib/whatsapp";
 
 type Props = {
   cakes: CompareCake[];
   /** Absolute link to this comparison, built on the server. */
   shareUrl: string;
+  /** Admin-configured; "" hides the "Ask Tarto" button. */
+  whatsappNumber: string;
 };
 
-export default function CompareTable({ cakes, shareUrl }: Props) {
+export default function CompareTable({ cakes, shareUrl, whatsappNumber }: Props) {
   const router = useRouter();
   const [onlyDifferences, setOnlyDifferences] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [picks, setPicks] = useState<Record<string, Partial<Picks>>>({});
 
   // The URL is the source of truth, but it only changes once the server has
   // answered. Until then, hide the removed column straight away.
@@ -40,6 +53,25 @@ export default function CompareTable({ cakes, shareUrl }: Props) {
   const rows = buildCompareRows(visible);
   const shown = onlyDifferences ? rows.filter((row) => row.differs) : rows;
   const slugs = visible.map((c) => c.slug);
+
+  const topRated = pickTopRated(visible);
+
+  /** The shopper's choices; a cake with a single option has it chosen already. */
+  function picksFor({ slug, sizes, flavors }: CompareCake): Picks {
+    return {
+      size: picks[slug]?.size ?? (sizes.length === 1 ? sizes[0] : ""),
+      flavor: picks[slug]?.flavor ?? (flavors.length === 1 ? flavors[0] : ""),
+    };
+  }
+
+  // RequestBasket intercepts /contact?cake=… links and opens the drawer.
+  function requestHref(cake: CompareCake) {
+    const { size, flavor } = picksFor(cake);
+    const params = new URLSearchParams({ cake: cake.name });
+    if (size) params.set("size", size);
+    if (flavor) params.set("flavor", flavor);
+    return `/contact?${params}`;
+  }
 
   function remove(slug: string) {
     const left = slugs.filter((s) => s !== slug);
@@ -114,11 +146,12 @@ export default function CompareTable({ cakes, shareUrl }: Props) {
             href={whatsAppShare}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label="Send on WhatsApp"
+            aria-label="Send to a friend on WhatsApp"
             className={buttonClasses({ variant: "whatsapp", className: "px-3 min-[360px]:px-4 sm:px-5" })}
           >
+            <WhatsAppIcon className="h-4 w-4 shrink-0" />
             <span>
-              <span className="hidden sm:inline">Send on </span>WhatsApp
+              Send<span className="hidden sm:inline"> to a friend</span>
             </span>
           </a>
         </div>
@@ -201,7 +234,14 @@ export default function CompareTable({ cakes, shareUrl }: Props) {
                         <span className="flex flex-col gap-1">
                           <StarRating value={visible[n].reviewSummary.average} />
                           <span className="text-xs text-tarto-ink/70">{value}</span>
+                          {visible[n].slug === topRated ? (
+                            <span className="self-start rounded-full bg-tarto-yellow px-2 py-0.5 text-xs font-bold text-tarto-ink">
+                              Top rated
+                            </span>
+                          ) : null}
                         </span>
+                      ) : row.key === "about" ? (
+                        <span className="line-clamp-5 sm:line-clamp-none">{value}</span>
                       ) : (
                         value
                       )}
@@ -214,11 +254,17 @@ export default function CompareTable({ cakes, shareUrl }: Props) {
               <td className="sticky left-0 z-10 bg-white" />
               {visible.map((cake) => (
                 <td key={cake.slug} className="p-2 align-top sm:p-3">
+                  <CompareOptions
+                    cake={cake}
+                    picks={picksFor(cake)}
+                    onPick={(key, value) =>
+                      setPicks((all) => ({ ...all, [cake.slug]: { ...all[cake.slug], [key]: value } }))
+                    }
+                  />
                   {/* Side by side when the column is wide enough; stacks in narrow phone columns. */}
                   <div className="flex flex-wrap items-center gap-2">
-                    {/* RequestBasket intercepts /contact?cake=… links and opens the drawer. */}
                     <Link
-                      href={`/contact?cake=${encodeURIComponent(cake.name)}`}
+                      href={requestHref(cake)}
                       className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-tarto-red px-2 text-center sm:w-auto sm:px-3.5 text-xs font-bold text-white transition hover:bg-tarto-red/90"
                     >
                       <svg viewBox="0 0 24 24" className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -243,6 +289,31 @@ export default function CompareTable({ cakes, shareUrl }: Props) {
           </tbody>
         </table>
       </div>
+
+      {whatsappNumber ? (
+        <div className="mt-6 flex flex-col items-center gap-3 text-center">
+          <p className="text-tarto-ink/70">Can&apos;t decide? We&apos;re happy to help you choose.</p>
+          <a
+            href={whatsAppLink(
+              whatsappNumber,
+              buildWhatsAppCompareMessage(
+                visible.map((cake) => ({
+                  name: cake.name,
+                  listedPrice: formatCakePrice(cake),
+                  ...picksFor(cake),
+                })),
+                shareUrl
+              )
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonClasses({ variant: "whatsapp", size: "lg" })}
+          >
+            <WhatsAppIcon />
+            Ask Tarto on WhatsApp
+          </a>
+        </div>
+      ) : null}
     </div>
   );
 }

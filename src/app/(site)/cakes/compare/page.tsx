@@ -1,9 +1,18 @@
 import type { Metadata } from "next";
+import CompareSuggestions from "@/components/CompareSuggestions";
 import CompareSync from "@/components/CompareSync";
 import CompareTable from "@/components/CompareTable";
 import { ButtonLink } from "@/components/ui/Button";
-import { COMPARE_HEADING_ID, compareHref, parseCompareIds, type CompareCake } from "@/lib/compare";
-import { getPublishedCakes } from "@/lib/public-cakes";
+import {
+  COMPARE_HEADING_ID,
+  MAX_COMPARE,
+  compareHref,
+  parseCompareIds,
+  shorten,
+  type CompareCake,
+} from "@/lib/compare";
+import { getPublishedCakes, relatedCakes } from "@/lib/public-cakes";
+import { getSiteSettings } from "@/lib/site-settings";
 import { absoluteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = {
@@ -19,7 +28,11 @@ type Props = {
 };
 
 export default async function ComparePage({ searchParams }: Props) {
-  const [allCakes, params] = await Promise.all([getPublishedCakes(), searchParams]);
+  const [allCakes, params, { whatsappNumber }] = await Promise.all([
+    getPublishedCakes(),
+    searchParams,
+    getSiteSettings(),
+  ]);
 
   // Keep the order from the URL, and silently drop unknown or unpublished cakes.
   const bySlug = new Map(allCakes.map((cake) => [cake.slug, cake]));
@@ -28,9 +41,20 @@ export default async function ComparePage({ searchParams }: Props) {
     const cake = bySlug.get(slug);
     if (!cake) return [];
     // Pass only what the table shows, not the whole cake record.
-    const { name, price, category, image, sizes, flavors, occasionName, reviewSummary } = cake;
-    return [{ slug, name, price, category, image, sizes, flavors, occasionName, reviewSummary }];
+    const { name, price, category, image, sizes, sizeServings, flavors, occasionName, reviewSummary } = cake;
+    const description = shorten(cake.description);
+    return [{ slug, name, price, category, image, sizes, sizeServings, flavors, occasionName, reviewSummary, description }];
   });
+
+  // With a free slot, suggest cakes like the first one.
+  const slugs = cakes.map((cake) => cake.slug);
+  const first = bySlug.get(slugs[0]);
+  const suggestions =
+    first && slugs.length < MAX_COMPARE
+      ? relatedCakes(allCakes, first, allCakes.length)
+          .filter((cake) => !slugs.includes(cake.slug))
+          .slice(0, 3)
+      : [];
 
   return (
     <section className="bg-tarto-cream py-8 lg:py-12">
@@ -53,7 +77,11 @@ export default async function ComparePage({ searchParams }: Props) {
             cakes={cakes.map(({ slug, name, image }) => ({ slug, name, image }))}
           />
           {cakes.length >= 2 ? (
-            <CompareTable cakes={cakes} shareUrl={absoluteUrl(compareHref(cakes.map((c) => c.slug)))} />
+            <CompareTable
+              cakes={cakes}
+              shareUrl={absoluteUrl(compareHref(slugs))}
+              whatsappNumber={whatsappNumber}
+            />
           ) : (
             <div className="rounded-2xl border border-black/10 bg-white p-8 text-center">
               <p className="text-lg font-bold text-tarto-ink">
@@ -69,6 +97,7 @@ export default async function ComparePage({ searchParams }: Props) {
               </ButtonLink>
             </div>
           )}
+          <CompareSuggestions selected={slugs} suggestions={suggestions} />
         </div>
       </div>
     </section>

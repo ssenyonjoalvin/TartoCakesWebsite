@@ -68,12 +68,14 @@ export type CompareCake = Pick<
   | "image"
   | "sizes"
   | "flavors"
+  | "sizeServings"
+  | "description"
   | "occasionName"
   | "reviewSummary"
 >;
 
 export type CompareRow = {
-  key: "price" | "occasion" | "sizes" | "flavors" | "rating";
+  key: "price" | "about" | "occasion" | "sizes" | "flavors" | "rating";
   label: string;
   /** One display value per cake, in the same order as the cakes. */
   values: string[];
@@ -85,6 +87,42 @@ const MISSING = "—";
 
 function list(values: string[] | undefined) {
   return values && values.length > 0 ? values.join(", ") : MISSING;
+}
+
+/** Cuts long text at a word, e.g. "A soft sponge with…". */
+export function shorten(text: string, max = 160) {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 0 ? cut.slice(0, space) : cut).replace(/[\s.,;:–-]+$/, "")}…`;
+}
+
+/** `8"` or, when the admin entered servings, `8" (serves about 20)`. */
+export function sizeLabel(size: string, servings: Record<string, number> = {}) {
+  return servings[size] ? `${size} (serves about ${servings[size]})` : size;
+}
+
+/** Fewer reviews than this say too little to call a cake "Top rated". */
+export const MIN_TOP_RATED_REVIEWS = 3;
+
+/**
+ * The slug that earns the "Top rated" badge, or null when there is no clear
+ * winner. The winner always has the highest average shown on the page, so
+ * the badge can't disagree with the stars or the catalogue's rating sort.
+ * It also needs enough reviews, another rated cake to beat, and no tie.
+ */
+export function pickTopRated(
+  cakes: Pick<CompareCake, "slug" | "reviewSummary">[]
+): string | null {
+  const rated = cakes
+    .filter((c) => (c.reviewSummary?.count ?? 0) > 0)
+    // Compare what shoppers see: averages rounded to one decimal.
+    .map((c) => ({ ...c.reviewSummary, slug: c.slug, shown: c.reviewSummary.average.toFixed(1) }))
+    .sort((a, b) => b.average - a.average);
+  const [best, next] = rated;
+  if (!best || !next || best.shown === next.shown) return null;
+  return best.count >= MIN_TOP_RATED_REVIEWS ? best.slug : null;
 }
 
 /** Same options in another order (or letter case) count as the same. */
@@ -107,6 +145,7 @@ export function buildCompareRows(cakes: CompareCake[]): CompareRow[] {
   // `keys` replaces `values` when deciding whether a row differs.
   const rows: (Omit<CompareRow, "differs"> & { keys?: string[] })[] = [
     { key: "price", label: "Price", values: cakes.map((c) => formatCakePrice(c)) },
+    { key: "about", label: "About", values: cakes.map((c) => c.description || MISSING) },
     // Occasions and categories carry the same names ("Wedding Cakes"), so one
     // row is enough: the occasion, or the category when there is none.
     {
@@ -117,7 +156,7 @@ export function buildCompareRows(cakes: CompareCake[]): CompareRow[] {
     {
       key: "sizes",
       label: "Sizes",
-      values: cakes.map((c) => list(c.sizes)),
+      values: cakes.map((c) => list(c.sizes.map((s) => sizeLabel(s, c.sizeServings)))),
       keys: cakes.map((c) => listKey(c.sizes)),
     },
     {

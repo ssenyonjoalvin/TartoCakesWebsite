@@ -97,6 +97,34 @@ export function buildWhatsAppOrderMessage(details: WhatsAppOrderDetails) {
     .replace(/\n{3,}/g, "\n\n");
 }
 
+export type WhatsAppCompareCake = {
+  name: string;
+  /** Already formatted, e.g. "UGX 120,000". */
+  listedPrice: string;
+  size?: string;
+  flavor?: string;
+};
+
+/** Asks the bakery for help choosing between the cakes being compared. */
+export function buildWhatsAppCompareMessage(cakes: WhatsAppCompareCake[], url: string) {
+  return [
+    "Hello Tarto Cakes, I'm choosing between these cakes on your website:",
+    "",
+    ...cakes.flatMap((cake, n) => [
+      `${n + 1}. ${cake.name}`,
+      ...[
+        line("Listed price (to be confirmed)", cake.listedPrice),
+        line("Size", cake.size),
+        line("Flavour", cake.flavor),
+      ].filter((value) => value !== null),
+    ]),
+    "",
+    url,
+    "",
+    "Could you help me choose and confirm the price? Thank you!",
+  ].join("\n");
+}
+
 /** Short customer-facing reference that matches the admin order list (#INQ-XXXX). */
 export function quoteReference(orderId: string) {
   return `INQ-${orderId.replace(/\W/g, "").slice(-4).toUpperCase()}`;

@@ -1,8 +1,9 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { cache } from "react";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { hashPassword, verifyPassword } from "@/lib/password";
+import { verifyPassword } from "@/lib/password";
 import { ADMIN_SESSION_COOKIE } from "@/lib/admin-session-cookie";
 import { getAuthSecret } from "@/lib/auth-secret";
 import type { AdminRole } from "@/generated/prisma/client";
@@ -20,35 +21,7 @@ export type AdminSession = {
   avatarUrl: string | null;
 };
 
-function getBootstrapEmail() {
-  return (process.env.ADMIN_EMAIL ?? "admin@tartocakes.com").trim().toLowerCase();
-}
-
-function getBootstrapPassword() {
-  if (process.env.NODE_ENV === "production" && !process.env.ADMIN_PASSWORD) {
-    throw new Error("Configure ADMIN_PASSWORD before creating the first administrator.");
-  }
-  return process.env.ADMIN_PASSWORD ?? "TartoAdmin2026";
-}
-
-export async function ensureBootstrapAdmin() {
-  const count = await prisma.adminUser.count();
-  if (count > 0) return;
-
-  await prisma.adminUser.create({
-    data: {
-      email: getBootstrapEmail(),
-      name: "Tarto Admin",
-      passwordHash: hashPassword(getBootstrapPassword()),
-      role: "ADMIN",
-      active: true,
-    },
-  });
-}
-
 export async function verifyAdminCredentials(email: string, password: string) {
-  await ensureBootstrapAdmin();
-
   const givenEmail = email.trim().toLowerCase();
   if (!givenEmail || !password) return null;
 
@@ -143,6 +116,24 @@ export async function destroyCurrentAdminSession() {
 
 export async function destroyUserSessions(userId: string) {
   await prisma.adminSession.deleteMany({ where: { userId } });
+}
+
+/**
+ * Gate for every admin page. Call it as the FIRST line of the page, before any
+ * query, and outside try/catch (redirect() works by throwing).
+ *
+ * A check in the layout is not enough: Next.js renders the layout and the page
+ * separately, so the page's data is still sent even when the layout redirects.
+ *
+ * Pass "ADMIN" for pages that editors must not see.
+ */
+export async function requireAdminSession(
+  role?: AdminRole
+): Promise<AdminSession> {
+  const session = await getAdminSession();
+  if (!session) redirect("/admin/login");
+  if (role && session.role !== role) redirect("/admin");
+  return session;
 }
 
 export const getAdminSession = cache(async (): Promise<AdminSession | null> => {

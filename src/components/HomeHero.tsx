@@ -13,6 +13,8 @@ const slides = [
 export default function HomeHero() {
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
+  // The other slides wait, so they do not slow down the first photo.
+  const [firstLoaded, setFirstLoaded] = useState(false);
 
   useEffect(() => {
     if (paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -33,19 +35,20 @@ export default function HomeHero() {
       }}
     >
       <div className="absolute inset-0 -z-10 overflow-hidden">
-        {slides.map((slide, index) => (
+        {slides.map((slide, index) => index === 0 || firstLoaded || index === active ? (
           <Image
             key={slide.src}
             src={slide.src}
             alt={index === active ? slide.alt : ""}
             aria-hidden={index !== active}
             fill
-            priority={index === 0}
-            quality={90}
+            preload={index === 0}
+            fetchPriority={index === 0 ? "high" : "auto"}
+            onLoad={index === 0 ? () => setFirstLoaded(true) : undefined}
             sizes="100vw"
             className={`object-cover object-[65%_center] md:object-right transition-opacity duration-700 motion-reduce:transition-none ${index === active ? "opacity-100" : "opacity-0"}`}
           />
-        ))}
+        ) : null)}
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(250,242,229,0.96)_0%,rgba(250,242,229,0.88)_45%,rgba(250,242,229,0.45)_100%)] md:bg-[linear-gradient(90deg,rgba(250,242,229,0.92)_0%,rgba(250,242,229,0.72)_30%,rgba(250,242,229,0.16)_53%,transparent_70%)]" />
       </div>
 

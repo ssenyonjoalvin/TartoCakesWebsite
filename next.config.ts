@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
     root: __dirname,
   },
   images: {
-    qualities: [75, 85, 90, 92, 95],
+    qualities: [75],
     remotePatterns: [
       {
         protocol: "https",
@@ -57,8 +57,9 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     serverActions: {
-      // Multiple product images (up to 12 × 5MB) via multipart form upload
-      bodySizeLimit: "60mb",
+      // Forms shrink photos to about 1.2 MB first (src/lib/shrink-photo.ts),
+      // so 12 product photos fit. Keep it low: every request is held in memory.
+      bodySizeLimit: "16mb",
     },
   },
   serverExternalPackages: [

@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import WhatsAppSettingsForm from "@/components/admin/WhatsAppSettingsForm";
-import { getAdminSession } from "@/lib/auth";
+import { requireAdminSession } from "@/lib/auth";
 import { getSiteSettings } from "@/lib/site-settings";
 import { formatWhatsAppNumber } from "@/lib/whatsapp";
 
@@ -15,9 +14,7 @@ const placements = [
 ];
 
 export default async function WhatsAppSettingsPage() {
-  const session = await getAdminSession();
-  if (!session) redirect("/admin/login");
-  if (session.role !== "ADMIN") redirect("/admin");
+  await requireAdminSession("ADMIN");
 
   const { whatsappNumber } = await getSiteSettings();
 

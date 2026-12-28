@@ -19,6 +19,7 @@ import {
 } from "@/app/(site)/contact/actions";
 import { Button } from "@/components/ui/Button";
 import FilePreview from "@/components/FilePreview";
+import { shrinkPhotos } from "@/lib/shrink-photo";
 import { FieldError, errorProps, focusFirstError } from "@/components/ui/FieldError";
 import { CUSTOM_CAKE, HONEYPOT_FIELD, OTHER_OCCASION, todayInKampala } from "@/lib/quote-form";
 
@@ -204,6 +205,7 @@ export default function ContactForm({
   const [occasionChoice, setOccasionChoice] = useState("");
   const [referenceFiles, setReferenceFiles] = useState<File[]>([]);
   const [referenceError, setReferenceError] = useState<string | undefined>();
+  const [preparingPhotos, setPreparingPhotos] = useState(false);
   const [step, setStep] = useState(0);
   const [clientErrors, setClientErrors] = useState<Errors>({});
   const [review, setReview] = useState<Review | null>(null);
@@ -309,20 +311,12 @@ export default function ContactForm({
   const selectedOccasion = occasionChoice || defaultOccasionId;
   const showOther = selectedOccasion === OTHER_OCCASION;
 
-  function addReferenceFiles(incoming: FileList | File[]) {
+  async function addReferenceFiles(incoming: FileList | File[]) {
     const list = Array.from(incoming).filter((file) => file.size > 0);
     if (list.length === 0) return;
 
-    const invalid = list.find(
-      (file) =>
-        !ALLOWED_REFERENCE_TYPES.has(file.type) || file.size > MAX_REFERENCE_BYTES
-    );
-    if (invalid) {
-      setReferenceError(
-        !ALLOWED_REFERENCE_TYPES.has(invalid.type)
-          ? "Only JPG, PNG, WEBP, or GIF photos are allowed."
-          : "Each photo must be under 5MB."
-      );
+    if (list.some((file) => !ALLOWED_REFERENCE_TYPES.has(file.type))) {
+      setReferenceError("Only JPG, PNG, WEBP, or GIF photos are allowed.");
       return;
     }
 
@@ -332,7 +326,15 @@ export default function ContactForm({
       return;
     }
 
-    const accepted = list.slice(0, remaining);
+    setPreparingPhotos(true);
+    const accepted = await shrinkPhotos(list.slice(0, remaining));
+    setPreparingPhotos(false);
+
+    // Checked after shrinking, so large phone photos are welcome.
+    if (accepted.some((file) => file.size > MAX_REFERENCE_BYTES)) {
+      setReferenceError("This photo is too large. Please choose one under 5MB.");
+      return;
+    }
     setReferenceError(
       list.length > remaining
         ? `You can attach up to ${MAX_REFERENCE_IMAGES} photos.`
@@ -452,6 +454,7 @@ export default function ContactForm({
         // React 19 from resetting the form, so a validation error doesn't
         // wipe what the customer typed or the photos they attached.
         event.preventDefault();
+        if (preparingPhotos) return;
         // Enter in a text field submits the form: before the last step,
         // treat it as "Next" instead.
         if (wizard && step < LAST_STEP) {
@@ -732,7 +735,7 @@ export default function ContactForm({
         </p>
         <p id="referenceImages-help" className="mt-1 text-xs text-tarto-ink/70">
           Have a picture of the cake you want? Attach it so we can match the
-          design. Up to {MAX_REFERENCE_IMAGES} photos, 5MB each.
+          design. Up to {MAX_REFERENCE_IMAGES} photos.
         </p>
         <input
           ref={referenceInputRef}
@@ -752,6 +755,7 @@ export default function ContactForm({
           id="referenceImages"
           type="button"
           onClick={() => referenceInputRef.current?.click()}
+          disabled={preparingPhotos}
           className="mt-2.5 inline-flex min-h-36 w-full flex-col items-center justify-center gap-2 rounded-md border border-dashed border-tarto-ink/20 bg-tarto-cream px-3 py-8 text-sm font-semibold text-tarto-ink transition hover:border-tarto-red/40 hover:bg-white"
           {...errorProps(
             "referenceImages",
@@ -768,9 +772,11 @@ export default function ContactForm({
             <circle cx="9" cy="11" r="2" />
             <path d="m21 16-5-5-7 7" />
           </svg>
-          {referenceFiles.length > 0
-            ? "Add another photo"
-            : "Attach cake photos"}
+          {preparingPhotos
+            ? "Preparing photos..."
+            : referenceFiles.length > 0
+              ? "Add another photo"
+              : "Attach cake photos"}
         </button>
         {referenceFiles.length > 0 ? (
           <div className="mt-3 grid grid-cols-3 gap-2">
@@ -944,7 +950,7 @@ export default function ContactForm({
           {step < LAST_STEP ? (
             // A submit button, so Enter in a field moves on; onSubmit turns
             // it into "Next" until the last step.
-            <Button key="next" type="submit" className="ml-auto whitespace-nowrap">
+            <Button key="next" type="submit" className="ml-auto whitespace-nowrap" disabled={preparingPhotos}>
               <span className="sm:hidden">Next</span>
               <span className="hidden sm:inline">Next: {STEPS[step + 1].title}</span>
             </Button>
@@ -955,7 +961,7 @@ export default function ContactForm({
           )}
         </div>
       ) : (
-        <Button type="submit" disabled={pending} fullWidth size="lg">
+        <Button type="submit" disabled={pending || preparingPhotos} fullWidth size="lg">
           {pending ? "Sending..." : "Send Quote Request"}
         </Button>
       )}

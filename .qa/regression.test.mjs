@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseEventDate, todayInKampala } from '../src/lib/quote-form.ts';
-import { parseDatabaseUrl } from '../src/lib/db-url.ts';
+import { readdirSync, readFileSync } from 'node:fs';
+import { isLocalDatabase, parseDatabaseUrl } from '../src/lib/db-url.ts';
+import { pageInfo, pageParam } from '../src/lib/admin-table-query.ts';
+import { csvCell } from '../src/lib/csv.ts';
+import { fitWithin } from '../src/lib/shrink-photo.ts';
+import { firstAdminPassword } from '../prisma/first-admin.ts';
 import { getAuthSecret } from '../src/lib/auth-secret.ts';
 import { paginateItems } from '../src/lib/table-pagination.ts';
 import { notificationReadKey, readNotificationIds } from '../src/lib/notification-read-state.ts';
@@ -30,7 +35,9 @@ test('bakery date crosses midnight in Kampala rather than UTC', () => {
 
 test('database verification modes never disable certificate verification', () => {
   for (const mode of ['VERIFY_CA', 'VERIFY_IDENTITY']) assert.equal(parseDatabaseUrl(`mysql://local@localhost/test?ssl-mode=${mode}`).ssl.rejectUnauthorized, true);
-  assert.equal(parseDatabaseUrl('mysql://local@localhost/test?ssl-mode=REQUIRED').ssl.rejectUnauthorized, false);
+  for (const query of ['', '?sslaccept=strict', '?sslaccept=accept_invalid_certs', '?ssl-mode=REQUIRED']) assert.equal(parseDatabaseUrl(`mysql://u:p@db.example.com:4000/test${query}`).ssl.rejectUnauthorized, true);
+  assert.equal(parseDatabaseUrl('mysql://u:p@db.example.com/test?ssl-mode=DISABLED').ssl, undefined);
+  assert.equal(parseDatabaseUrl('mysql://local@localhost/test').ssl, undefined);
   assert.equal(parseDatabaseUrl('mysql://local@localhost/test?ssl-mode=DISABLED').ssl, undefined);
 });
 
@@ -174,4 +181,69 @@ test('comparison previews name the cakes and use a light photo', async () => {
   assert.deepEqual(comparisonPreview([{ name: 'A', image: '' }, { name: 'B', image: '/b.jpg' }]), { title: 'A vs B', image: { url: '/b.jpg', alt: 'B' } });
   assert.equal(comparisonPreview([{ name: 'A', image: '' }, { name: 'B', image: '' }]).image, null);
   assert.equal(comparisonPreview([{ name: 'A', image: '/a.jpg' }]), null);
+});
+
+test('every admin page checks the login before doing anything else', () => {
+  const root = new URL('../src/app/admin/(dashboard)/', import.meta.url);
+  const pages = readdirSync(root, { recursive: true }).map(String).filter((file) => /(^|[\\/])page\.tsx$/.test(file));
+  assert.ok(pages.length >= 22, `expected the admin pages, found ${pages.length}`);
+  for (const page of pages) {
+    const source = readFileSync(new URL(page.replaceAll('\\', '/'), root), 'utf8');
+    const body = source.slice(source.indexOf('export default async function'));
+    // The first statement after the parameter list must be the check.
+    assert.match(body, /^export default async function \w+\([\s\S]*?\) \{\s*(const session = )?await requireAdminSession\(/, page);
+    assert.ok(body.indexOf('await ') === body.indexOf('await requireAdminSession('), `${page} awaits something before the check`);
+    assert.doesNotMatch(source, /generateMetadata/, `${page} must not load data in generateMetadata`);
+  }
+});
+
+test('setup recognises only databases on this computer as local', () => {
+  for (const host of ['localhost', '127.0.0.1', '::1']) assert.equal(isLocalDatabase(host), true);
+  for (const host of ['db.example.com', 'localhost.example.com', '10.0.0.5', '']) assert.equal(isLocalDatabase(host), false);
+});
+
+test('development never runs database setup by itself', () => {
+  const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(scripts.predev, undefined);
+});
+
+test('a hosted database never gets a weak or example admin password', () => {
+  for (const password of [undefined, '', 'TartoAdmin2026', 'short']) assert.throws(() => firstAdminPassword(password, false));
+  assert.equal(firstAdminPassword('a-long-private-password', false), 'a-long-private-password');
+  assert.equal(firstAdminPassword('', true), 'TartoAdmin2026');
+});
+
+test('only reads are repeated after a lost connection', () => {
+  const source = readFileSync(new URL('../src/lib/prisma.ts', import.meta.url), 'utf8');
+  const start = source.indexOf('READ_OPERATIONS = new Set([');
+  const list = source.slice(start, source.indexOf(']);', start));
+  assert.match(list, /findMany/);
+  assert.doesNotMatch(list, /create|update|upsert|delete|execute/i);
+});
+
+test('table pages stay inside the available range', () => {
+  assert.deepEqual(pageInfo(0, 5), { page: 1, totalPages: 1, total: 0, from: 0, to: 0, skip: 0, take: 10 });
+  assert.deepEqual(pageInfo(25, 99), { page: 3, totalPages: 3, total: 25, from: 21, to: 25, skip: 20, take: 10 });
+  for (const page of ['0', '-1', '1.5', 'abc', '99999999999']) assert.equal(pageParam({ page }), null);
+  assert.equal(pageParam({ page: ['2', '3'] }), null);
+  assert.equal(pageParam({ page: '4' }), 4);
+});
+
+test('exported order text cannot run as a spreadsheet formula', () => {
+  assert.equal(csvCell('=HYPERLINK("http://x")'), '"\'=HYPERLINK(""http://x"")"');
+  for (const value of ['@SUM(A1)', '-1+1', '+cmd|x']) assert.ok(csvCell(value).startsWith("\"'"), value);
+  assert.equal(csvCell('+256 700 000 000'), '"+256 700 000 000"');
+  assert.equal(csvCell('Happy\nBirthday'), '"Happy Birthday"');
+});
+
+test('photos are scaled down to fit and never enlarged', () => {
+  assert.deepEqual(fitWithin(4000, 3000), { width: 1600, height: 1200 });
+  assert.deepEqual(fitWithin(3000, 4000), { width: 1200, height: 1600 });
+  assert.deepEqual(fitWithin(800, 600), { width: 800, height: 600 });
+});
+
+test('admin screens never show made-up people', () => {
+  for (const file of ['app/admin/(dashboard)/customers/page.tsx', 'lib/admin-customers.ts', 'components/admin/CustomerDirectory.tsx']) {
+    assert.doesNotMatch(readFileSync(new URL('../src/' + file, import.meta.url), 'utf8'), /demo|@email\.com|\(555\)/i, file);
+  }
 });

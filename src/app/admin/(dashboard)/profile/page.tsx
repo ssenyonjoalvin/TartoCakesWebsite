@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getAdminSession } from "@/lib/auth";
+import { requireAdminSession } from "@/lib/auth";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import ProfileAvatar from "@/components/admin/ProfileAvatar";
 import ProfileForm from "@/components/admin/ProfileForm";
@@ -21,8 +21,7 @@ function formatDate(value: Date | null) {
 }
 
 export default async function AdminProfilePage() {
-  const session = await getAdminSession();
-  if (!session) redirect("/admin/login");
+  const session = await requireAdminSession();
 
   const user = await prisma.adminUser.findUnique({
     where: { id: session.id },

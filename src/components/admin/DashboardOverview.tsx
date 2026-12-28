@@ -207,7 +207,7 @@ export default function DashboardOverview({ userName, data, period }: Props) {
         </div>
 
         <div className="rounded-2xl border border-[#EBEBEB] bg-white p-5 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
-          <p className="text-sm font-semibold text-[#777]">Bakery revenue</p>
+          <p className="text-sm font-semibold text-[#777]">Estimated revenue</p>
           <div className="mt-3 flex items-end justify-between gap-3">
             <p className="text-3xl font-bold text-[#2B2B2B] sm:text-4xl">
               {formatPrice(data.revenuePeriod)}

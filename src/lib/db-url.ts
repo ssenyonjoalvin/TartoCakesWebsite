@@ -1,15 +1,25 @@
+/**
+ * A hosted database is always reached over TLS with its certificate checked,
+ * so nobody in between can read or change customer data. Turning TLS off
+ * takes an explicit ssl-mode=DISABLED. A local database uses TLS only if asked.
+ */
 function sslOptionsFor(url: URL) {
   const mode = (
     url.searchParams.get("ssl-mode") ??
     url.searchParams.get("sslmode") ??
+    url.searchParams.get("sslaccept") ??
     url.searchParams.get("ssl") ??
     ""
   ).toUpperCase();
 
-  if (!mode || mode === "DISABLED" || mode === "FALSE") return undefined;
+  if (mode === "DISABLED" || mode === "FALSE") return undefined;
+  if (!mode && isLocalDatabase(url.hostname)) return undefined;
+  return { rejectUnauthorized: true };
+}
 
-  // Explicit verification modes must never silently disable certificate checks.
-  return { rejectUnauthorized: mode === "VERIFY_CA" || mode === "VERIFY_IDENTITY" };
+/** True only for a database on this computer. */
+export function isLocalDatabase(host: string) {
+  return ["localhost", "127.0.0.1", "::1", "[::1]"].includes(host);
 }
 
 export function parseDatabaseUrl(raw = process.env.DATABASE_URL) {

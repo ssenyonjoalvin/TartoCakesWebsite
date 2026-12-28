@@ -7,6 +7,7 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
 } from "react";
 import {
   submitQuoteRequest,
@@ -17,6 +18,7 @@ import WhatsAppIcon from "@/components/WhatsAppIcon";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { FieldError, errorProps } from "@/components/ui/FieldError";
 import { CUSTOM_CAKE, HONEYPOT_FIELD, OTHER_OCCASION, parseEventDate, todayInKampala } from "@/lib/quote-form";
+import { shrinkPhotos } from "@/lib/shrink-photo";
 import { buildWhatsAppOrderMessage, whatsAppLink } from "@/lib/whatsapp";
 
 // ---------------------------------------------------------------------------
@@ -296,6 +298,8 @@ export default function CakeBuilder({ occasions, sizes, flavors, whatsappNumber 
   );
   useEffect(() => () => previews.forEach((url) => URL.revokeObjectURL(url)), [previews]);
 
+  const [preparingPhotos, setPreparingPhotos] = useState(false);
+
   const occasionName =
     state.occasionId === OTHER_OCCASION
       ? state.occasionOther.trim()
@@ -316,18 +320,25 @@ export default function CakeBuilder({ occasions, sizes, flavors, whatsappNumber 
     dispatch({ type: "goTo", step: Math.max(state.step - 1, 0) });
   }
 
-  function addPhotos(list: FileList | null) {
-    const files = Array.from(list ?? []).filter((file) => file.size > 0);
-    const bad = files.find(
-      (file) => !PHOTO_TYPES.includes(file.type) || file.size > MAX_PHOTO_BYTES
-    );
-    if (bad) {
+  async function addPhotos(list: FileList | null) {
+    const chosen = Array.from(list ?? []).filter((file) => file.size > 0);
+    if (chosen.length === 0) return;
+    const wrongType = chosen.some((file) => !PHOTO_TYPES.includes(file.type));
+
+    setPreparingPhotos(true);
+    const files = wrongType
+      ? []
+      : await shrinkPhotos(chosen.slice(0, MAX_PHOTOS - state.photos.length));
+    setPreparingPhotos(false);
+
+    // Size is checked after shrinking, so large phone photos are welcome.
+    if (wrongType || files.some((file) => file.size > MAX_PHOTO_BYTES)) {
       dispatch({
         type: "errors",
         errors: {
-          referenceImages: !PHOTO_TYPES.includes(bad.type)
+          referenceImages: wrongType
             ? "Only JPG, PNG, WEBP or GIF photos are allowed."
-            : "Each photo must be under 5MB.",
+            : "This photo is too large. Please choose one under 5MB.",
         },
       });
       return;
@@ -617,7 +628,7 @@ export default function CakeBuilder({ occasions, sizes, flavors, whatsappNumber 
             <div>
               <p id="referenceImages-help" className="text-sm text-tarto-ink/70">
                 Optional. Add up to {MAX_PHOTOS} photos of cakes you like (JPG,
-                PNG, WEBP or GIF, 5MB each).
+                PNG, WEBP or GIF).
               </p>
               <input
                 ref={fileInputRef}
@@ -636,6 +647,7 @@ export default function CakeBuilder({ occasions, sizes, flavors, whatsappNumber 
                   id="referenceImages"
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
+                  disabled={preparingPhotos}
                   className="mt-4 flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-tarto-ink/20 bg-white text-sm font-semibold text-tarto-ink transition hover:border-tarto-red/40"
                   {...errorProps(
                     "referenceImages",
@@ -648,7 +660,11 @@ export default function CakeBuilder({ occasions, sizes, flavors, whatsappNumber 
                     <circle cx="9" cy="11" r="2" />
                     <path d="m21 16-5-5-7 7" />
                   </svg>
-                  {state.photos.length > 0 ? "Add another photo" : "Add photos"}
+                  {preparingPhotos
+                    ? "Preparing photos…"
+                    : state.photos.length > 0
+                      ? "Add another photo"
+                      : "Add photos"}
                 </button>
               ) : null}
               <FieldError id="referenceImages" message={errors.referenceImages} />
@@ -825,7 +841,7 @@ export default function CakeBuilder({ occasions, sizes, flavors, whatsappNumber 
                 Back
               </Button>
             ) : null}
-            <Button onClick={next} className="flex-[2] sm:ml-auto sm:flex-none sm:px-10">
+            <Button onClick={next} disabled={preparingPhotos} className="flex-[2] sm:ml-auto sm:flex-none sm:px-10">
               {canSkip ? "Skip" : "Continue"}
             </Button>
           </div>

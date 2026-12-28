@@ -4,10 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { listMediaItems } from "@/lib/media";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import ProductForm from "@/components/admin/ProductForm";
+import { requireAdminSession } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Add Cake" };
 
 export default async function NewProductPage() {
+  await requireAdminSession();
+
   const [occasions, flavors, sizes, libraryItems] = await Promise.all([
     prisma.occasion.findMany({
       where: { active: true },

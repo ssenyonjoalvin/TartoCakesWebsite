@@ -1,4 +1,5 @@
-import { requestItemsSummary, type RequestCake } from "@/lib/request-basket";
+import type { Prisma } from "@/generated/prisma/client";
+import { requestItemsSummary } from "@/lib/request-basket";
 import { prisma } from "@/lib/prisma";
 import {
   DASHBOARD_PERIODS,
@@ -96,14 +97,25 @@ const avatarTones = [
 
 type DateRange = { start: Date; end: Date };
 
-type OrderRecord = Awaited<
-  ReturnType<typeof prisma.cakeOrder.findMany>
->[number] & {
-  items: RequestCake[];
-  cake: { price: number; name: string; category: string; image: string } | null;
-  occasion: { name: string; slug: string } | null;
-  customer: { name: string; email: string | null } | null;
-};
+/** One completed order: when it was finished and today's price of its cake. */
+type Sale = { updatedAt: Date; cake: { price: number } | null };
+
+const scheduleSelect = {
+  id: true,
+  name: true,
+  status: true,
+  cakeName: true,
+  occasionOther: true,
+  size: true,
+  flavor: true,
+  eventDate: true,
+  cake: { select: { name: true } },
+  occasion: { select: { name: true } },
+  customer: { select: { name: true } },
+  items: { orderBy: { position: "asc" } },
+} satisfies Prisma.CakeOrderSelect;
+
+type ScheduleRecord = Prisma.CakeOrderGetPayload<{ select: typeof scheduleSelect }>;
 
 function startOfDay(date: Date) {
   const value = new Date(date);
@@ -222,34 +234,23 @@ function estimateValue(price: number | null | undefined) {
   return price && price > 0 ? price : 0;
 }
 
-function revenueInRange(orders: OrderRecord[], range: DateRange) {
-  return orders
-    .filter(
-      (order) =>
-        order.status === "COMPLETED" && inRange(order.updatedAt, range)
-    )
-    .reduce((sum, order) => sum + estimateValue(order.cake?.price), 0);
+function revenueInRange(sales: Sale[], range: DateRange) {
+  return sales
+    .filter((sale) => inRange(sale.updatedAt, range))
+    .reduce((sum, sale) => sum + estimateValue(sale.cake?.price), 0);
 }
 
-function completedCountInRange(orders: OrderRecord[], range: DateRange) {
-  return orders.filter(
-    (order) => order.status === "COMPLETED" && inRange(order.updatedAt, range)
-  ).length;
+function completedCountInRange(sales: Sale[], range: DateRange) {
+  return sales.filter((sale) => inRange(sale.updatedAt, range)).length;
 }
 
 function buildSalesBuckets(
   period: DashboardPeriod,
-  orders: OrderRecord[],
+  sales: Sale[],
   range: DateRange,
   now = new Date()
 ): DashboardSalesBucket[] {
-  const completedInBucket = (bucket: DateRange) =>
-    orders
-      .filter(
-        (order) =>
-          order.status === "COMPLETED" && inRange(order.updatedAt, bucket)
-      )
-      .reduce((sum, order) => sum + estimateValue(order.cake?.price), 0);
+  const completedInBucket = (bucket: DateRange) => revenueInRange(sales, bucket);
 
   if (period === "today") {
     const dayStart = range.start;
@@ -310,6 +311,11 @@ function buildSalesBuckets(
   }).slice(0, now.getMonth() + 1);
 }
 
+/** The calendar goes back one year, so old unfinished orders do not pile up. */
+function scheduleStart(now: Date) {
+  return new Date(now.getFullYear() - 1, now.getMonth(), 1);
+}
+
 function dateKeyFromDate(date: Date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -317,14 +323,8 @@ function dateKeyFromDate(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
-function buildScheduleItems(orders: OrderRecord[]): DashboardScheduleItem[] {
+function buildScheduleItems(orders: ScheduleRecord[]): DashboardScheduleItem[] {
   return orders
-    .filter(
-      (order) =>
-        order.eventDate &&
-        order.status !== "CANCELLED" &&
-        order.status !== "COMPLETED"
-    )
     .map((order) => {
       const eventDate = order.eventDate!;
       const occasion =
@@ -338,7 +338,7 @@ function buildScheduleItems(orders: OrderRecord[]): DashboardScheduleItem[] {
       return {
         id: order.id,
         code: orderCode(order.id, order.status),
-        customerName: order.customer?.name || order.name,
+        customerName: order.name || order.customer?.name || "",
         cakeName,
         occasion,
         statusLabel: status.label,
@@ -364,33 +364,83 @@ export async function getDashboardData(
   const range = getPeriodRange(period, now);
   const previousRange = getPreviousPeriodRange(period, now);
 
-  const allOrders = await prisma.cakeOrder.findMany({
-    orderBy: { createdAt: "desc" },
-    include: {
-      items: { orderBy: { position: "asc" } },
-      cake: true,
-      occasion: true,
-      customer: true,
-    },
-  });
+  const inPeriod = { createdAt: { gte: range.start, lt: range.end } };
 
-  const periodOrders = allOrders.filter((order) => inRange(order.createdAt, range));
-  const activePeriodOrders = periodOrders.filter((order) => order.status !== "CANCELLED");
-  const completedPeriodOrders = periodOrders.filter(
-    (order) => order.status === "COMPLETED"
-  );
+  // The database does the counting. Only finished orders in the compared
+  // periods, open orders on the calendar and the six newest are loaded.
+  const [statusCounts, sales, occasionGroups, cakeGroups, recent, scheduled] =
+    await Promise.all([
+      prisma.cakeOrder.groupBy({
+        by: ["status"],
+        where: inPeriod,
+        _count: { _all: true },
+      }),
+      prisma.cakeOrder.findMany({
+        where: {
+          status: "COMPLETED",
+          updatedAt: { gte: previousRange.start, lt: range.end },
+        },
+        select: { updatedAt: true, cake: { select: { price: true } } },
+      }),
+      prisma.cakeOrder.groupBy({
+        by: ["occasionId"],
+        where: inPeriod,
+        _count: { _all: true },
+      }),
+      prisma.cakeOrder.groupBy({
+        by: ["cakeId", "cakeName"],
+        where: inPeriod,
+        _count: { _all: true },
+      }),
+      prisma.cakeOrder.findMany({
+        where: inPeriod,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 6,
+        include: {
+          cake: { select: { name: true, price: true } },
+          occasion: { select: { name: true, slug: true } },
+          customer: { select: { name: true, email: true } },
+        },
+      }),
+      prisma.cakeOrder.findMany({
+        where: {
+          status: { notIn: ["CANCELLED", "COMPLETED"] },
+          eventDate: { gte: scheduleStart(now) },
+        },
+        select: scheduleSelect,
+      }),
+    ]);
+
+  const occasionIds = occasionGroups.flatMap((group) => group.occasionId ?? []);
+  const cakeIds = cakeGroups.flatMap((group) => group.cakeId ?? []);
+  const [occasions, cakes] = await Promise.all([
+    prisma.occasion.findMany({
+      where: { id: { in: occasionIds } },
+      select: { id: true, name: true },
+    }),
+    prisma.cake.findMany({
+      where: { id: { in: cakeIds } },
+      select: { id: true, name: true, category: true, image: true },
+    }),
+  ]);
+
+  const countFor = (status: string) =>
+    statusCounts.find((group) => group.status === status)?._count._all ?? 0;
+  const totalInquiries = statusCounts.reduce((sum, group) => sum + group._count._all, 0);
+  const completedOrders = countFor("COMPLETED");
+  const activeOrders = totalInquiries - countFor("CANCELLED");
 
   const completionRate =
-    activePeriodOrders.length > 0
-      ? Math.round((completedPeriodOrders.length / activePeriodOrders.length) * 100)
+    activeOrders > 0
+      ? Math.round((completedOrders / activeOrders) * 100)
       : 0;
 
-  const revenuePeriod = revenueInRange(allOrders, range);
-  const revenuePrevious = revenueInRange(allOrders, previousRange);
+  const revenuePeriod = revenueInRange(sales, range);
+  const revenuePrevious = revenueInRange(sales, previousRange);
   const revenueDelta = revenuePeriod - revenuePrevious;
 
-  const completedCurrent = completedCountInRange(allOrders, range);
-  const completedPrevious = completedCountInRange(allOrders, previousRange);
+  const completedCurrent = completedCountInRange(sales, range);
+  const completedPrevious = completedCountInRange(sales, previousRange);
   const completionDelta =
     completedPrevious > 0
       ? Math.round(((completedCurrent - completedPrevious) / completedPrevious) * 100)
@@ -398,20 +448,25 @@ export async function getDashboardData(
         ? 100
         : 0;
 
-  const salesBuckets = buildSalesBuckets(period, allOrders, range, now);
+  const salesBuckets = buildSalesBuckets(period, sales, range, now);
 
-  const occasionCounts = new Map<string, number>();
+  const occasionNames = new Map(occasions.map((item) => [item.id, item.name.trim()]));
+  const labelCounts = new Map<string, number>();
   let otherCount = 0;
-  for (const order of periodOrders) {
-    const catalogName = order.occasion?.name?.trim();
-    if (catalogName) {
-      const label = occasionChartLabel(catalogName);
-      occasionCounts.set(label, (occasionCounts.get(label) ?? 0) + 1);
-    } else {
-      otherCount += 1;
+  for (const group of occasionGroups) {
+    const name = group.occasionId ? occasionNames.get(group.occasionId) : undefined;
+    if (!name) {
+      otherCount += group._count._all;
+      continue;
     }
+    const label = occasionChartLabel(name);
+    labelCounts.set(label, (labelCounts.get(label) ?? 0) + group._count._all);
   }
 
+  // Largest first, with "Other" last.
+  const occasionCounts = new Map(
+    [...labelCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  );
   if (otherCount > 0) {
     occasionCounts.set("Other", otherCount);
   }
@@ -424,35 +479,31 @@ export async function getDashboardData(
       color: occasionColors[index % occasionColors.length],
     }));
 
-  const cakeCounts = new Map<
-    string,
-    { name: string; category: string; sold: number; image: string }
-  >();
-
-  for (const order of periodOrders) {
-    const name = order.cakeName ?? order.cake?.name;
+  const cakesById = new Map(cakes.map((cake) => [cake.id, cake]));
+  const cakeCounts = new Map<string, DashboardTopCake>();
+  for (const group of cakeGroups) {
+    const cake = group.cakeId ? cakesById.get(group.cakeId) : undefined;
+    const name = cake?.name ?? group.cakeName;
     if (!name) continue;
-    const key = order.cakeId ?? name;
+    const key = group.cakeId ?? name;
     const existing = cakeCounts.get(key);
     if (existing) {
-      existing.sold += 1;
+      existing.sold += group._count._all;
       continue;
     }
     cakeCounts.set(key, {
       name,
-      category: order.cake?.category ?? "custom",
-      sold: 1,
-      image: order.cake?.image ?? "/images/chocolate-cake.jpg",
+      category: cake?.category ?? "custom",
+      sold: group._count._all,
+      image: cake?.image ?? "/images/chocolate-cake.jpg",
     });
   }
 
   const topCakes = [...cakeCounts.values()]
-    .sort((a, b) => b.sold - a.sold)
+    .sort((a, b) => b.sold - a.sold || a.name.localeCompare(b.name))
     .slice(0, 4);
 
-  const recentOrders: DashboardRecentOrder[] = periodOrders
-    .slice(0, 6)
-    .map((order, index) => {
+  const recentOrders: DashboardRecentOrder[] = recent.map((order, index) => {
       const occasion =
         order.occasionOther?.trim() || order.occasion?.name || "Custom";
       const status = statusMeta(order.status);
@@ -460,8 +511,8 @@ export async function getDashboardData(
       return {
         id: order.id,
         code: orderCode(order.id, order.status),
-        name: order.customer?.name || order.name,
-        email: order.customer?.email || order.email,
+        name: order.name || order.customer?.name || "",
+        email: order.email || order.customer?.email || "",
         occasion,
         occasionTone: occasionTone(occasion, order.occasion?.slug),
         cakeName: order.cakeName ?? order.cake?.name ?? null,
@@ -479,7 +530,7 @@ export async function getDashboardData(
       };
     });
 
-  const scheduleItems = buildScheduleItems(allOrders);
+  const scheduleItems = buildScheduleItems(scheduled);
 
   return {
     period,
@@ -490,8 +541,8 @@ export async function getDashboardData(
     completionDelta,
     revenuePeriod,
     revenueDelta,
-    totalInquiries: periodOrders.length,
-    completedOrders: completedPeriodOrders.length,
+    totalInquiries,
+    completedOrders,
     salesBuckets,
     customerTypes,
     recentOrders,

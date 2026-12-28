@@ -8,6 +8,7 @@ import BlogPostForm, {
   type BlogFormPost,
 } from "@/components/admin/BlogPostForm";
 import type { BlogSectionInput } from "@/app/admin/(dashboard)/blog/actions";
+import { requireAdminSession } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Edit Blog Post" };
 
@@ -35,6 +36,8 @@ function asSections(value: unknown): BlogSectionInput[] {
 }
 
 export default async function EditBlogPostPage({ params }: Props) {
+  await requireAdminSession();
+
   const { id } = await params;
 
   const [post, occasions, libraryItems] = await Promise.all([

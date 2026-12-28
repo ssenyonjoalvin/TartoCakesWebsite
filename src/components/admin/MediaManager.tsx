@@ -8,6 +8,7 @@ import {
 } from "@/app/admin/(dashboard)/media/actions";
 import TablePagination from "@/components/admin/TablePagination";
 import ConfirmDeleteForm from "@/components/admin/ConfirmDeleteForm";
+import { shrinkInputFiles } from "@/lib/shrink-photo";
 import { useTablePagination } from "@/components/admin/useTablePagination";
 import { matchesSearch, useAdminSearch } from "@/components/admin/AdminSearch";
 import {
@@ -63,6 +64,16 @@ export default function MediaManager({ items }: Props) {
   const [dragging, setDragging] = useState(false);
   const [selectedCount, setSelectedCount] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [preparing, setPreparing] = useState(false);
+
+  async function uploadChosen(input: HTMLInputElement) {
+    setSelectedCount(input.files?.length ?? 0);
+    setPreparing(true);
+    const files = await shrinkInputFiles(input);
+    if (!files) return;
+    setPreparing(false);
+    if (files.length > 0) input.form?.requestSubmit();
+  }
 
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -112,8 +123,7 @@ export default function MediaManager({ items }: Props) {
           const transfer = new DataTransfer();
           Array.from(files).forEach((file) => transfer.items.add(file));
           inputRef.current.files = transfer.files;
-          setSelectedCount(transfer.files.length);
-          event.currentTarget.requestSubmit();
+          void uploadChosen(inputRef.current);
         }}
         className={`rounded-2xl border-2 border-dashed bg-white px-6 py-8 text-center shadow-[0_8px_30px_rgba(0,0,0,0.03)] transition ${
           dragging
@@ -134,7 +144,7 @@ export default function MediaManager({ items }: Props) {
           {dragging ? "Drop images here" : "Upload photos to the library"}
         </p>
         <p className="mt-1 text-xs text-[#888]">
-          JPG, PNG, WEBP, or GIF · up to 12 files · 5MB each
+          JPG, PNG, WEBP, or GIF · up to 12 files
         </p>
         <label className="mt-4 inline-flex cursor-pointer rounded-xl bg-tarto-red px-4 py-2.5 text-sm font-bold text-white hover:bg-tarto-red/90">
           Choose files
@@ -145,15 +155,13 @@ export default function MediaManager({ items }: Props) {
             accept="image/jpeg,image/png,image/webp,image/gif"
             multiple
             className="sr-only"
-            onChange={(event) => {
-              const count = event.target.files?.length ?? 0;
-              setSelectedCount(count);
-              if (count > 0) event.currentTarget.form?.requestSubmit();
-            }}
+            onChange={(event) => void uploadChosen(event.currentTarget)}
           />
         </label>
-        {pending ? (
-          <p className="mt-3 text-sm text-[#777]">Uploading...</p>
+        {pending || preparing ? (
+          <p className="mt-3 text-sm text-[#777]">
+            {pending ? "Uploading..." : "Preparing photos..."}
+          </p>
         ) : selectedCount > 0 ? (
           <p className="mt-3 text-sm text-[#777]">
             {selectedCount} file{selectedCount === 1 ? "" : "s"} selected

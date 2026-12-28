@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useAdminSearch } from "@/components/admin/AdminSearch";
 import { markNotificationRead } from "@/app/admin/(dashboard)/notification-actions";
 import { useEffect, useRef, useState } from "react";
 import type { AdminNotificationSummary } from "@/lib/admin-notifications";
@@ -21,7 +20,6 @@ export default function AdminNotifications({
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [readError, setReadError] = useState("");
   const router = useRouter();
-  const { setQuery } = useAdminSearch();
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -111,7 +109,6 @@ export default function AdminNotifications({
                       try {
                         await markNotificationRead(item.id);
                         setOpen(false);
-                        setQuery("");
                         router.push(`${item.href}&visit=${Date.now()}`, { scroll: false });
                       } catch {
                         setReadError("Could not open the notification. Please try again.");

@@ -1,42 +1,25 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import NotificationRecord, { useNotificationHighlight } from "@/components/admin/NotificationRecord";
-import { TABLE_PAGE_SIZE } from "@/lib/table-pagination";
 import TablePagination from "@/components/admin/TablePagination";
-import { useTablePagination } from "@/components/admin/useTablePagination";
+import { tableQuery, useServerTable } from "@/components/admin/useServerTable";
 import { updateOrderStatus } from "@/app/admin/(dashboard)/orders/actions";
-import { matchesSearch, useAdminSearch } from "@/components/admin/AdminSearch";
-
-export type OrderUiStatus = "new" | "responded" | "fulfilled" | "cancelled";
-
-export type OrderRow = {
-  id: string;
-  code: string;
-  name: string;
-  email: string;
-  phone: string;
-  dateLabel: string;
-  eventDateLabel: string | null;
-  occasion: string;
-  occasionTone: "wedding" | "birthday" | "corporate" | "anniversary" | "custom";
-  status: OrderUiStatus;
-  dbStatus: string;
-  message: string;
-  notes: string;
-  cakeName: string | null;
-  size: string | null;
-  flavor: string | null;
-  design: string;
-  delivery: string | null;
-  referenceImages: string[];
-  avatarTone: string;
-};
+import {
+  orderStatusLabels as statusLabels,
+  type OrderFilter,
+  type OrderRow,
+  type OrderUiStatus,
+} from "@/lib/admin-order-types";
+import type { PageInfo } from "@/lib/admin-table-query";
 
 type Props = {
   recordId?: string;
   orders: OrderRow[];
+  pagination: PageInfo;
+  filter: OrderFilter;
+  search: string;
   stats: {
     newInquiries: number;
     newToday: number;
@@ -57,13 +40,6 @@ const statusStyles: Record<OrderUiStatus, string> = {
   responded: "bg-[#F3E0A8] text-[#7A5A12]",
   fulfilled: "bg-[#EBEBEB] text-[#555]",
   cancelled: "bg-[#F5E8E8] text-[#8A4A4A]",
-};
-
-const statusLabels: Record<OrderUiStatus, string> = {
-  new: "New",
-  responded: "Responded",
-  fulfilled: "Fulfilled",
-  cancelled: "Cancelled",
 };
 
 const occasionStyles: Record<OrderRow["occasionTone"], string> = {
@@ -122,54 +98,6 @@ function OccasionIcon({ tone }: { tone: OrderRow["occasionTone"] }) {
       <path d="M12 4v16M8 8h8M7 12h10M9 16h6" />
     </svg>
   );
-}
-
-function exportCsv(rows: OrderRow[]) {
-  const header = [
-    "Order ID",
-    "Customer",
-    "Email",
-    "Phone",
-    "Date Received",
-    "Needed By",
-    "Occasion",
-    "Status",
-    "Cake",
-    "Cake wording",
-    "Comments",
-    "Design",
-    "Delivery",
-    "Reference photos",
-  ];
-  const lines = rows.map((row) =>
-    [
-      row.code,
-      row.name,
-      row.email,
-      row.phone,
-      row.dateLabel,
-      row.eventDateLabel ?? "",
-      row.occasion,
-      statusLabels[row.status],
-      row.cakeName ?? "",
-      row.message.replace(/\s+/g, " ").trim(),
-      row.notes.replace(/\s+/g, " ").trim(),
-      row.design.replace(/\s+/g, " ").trim(),
-      row.delivery ?? "",
-      row.referenceImages.join(" "),
-    ]
-      .map((value) => `"${String(value).replace(/"/g, '""')}"`)
-      .join(",")
-  );
-  const blob = new Blob([[header.join(","), ...lines].join("\n")], {
-    type: "text/csv;charset=utf-8;",
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `tarto-orders-${new Date().toISOString().slice(0, 10)}.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
 }
 
 function OrderRowActionsMenu({
@@ -316,43 +244,18 @@ function OrderRowActionsMenu({
   );
 }
 
-export default function OrderManager({ orders, stats, recordId }: Props) {
+export default function OrderManager({
+  orders,
+  pagination,
+  filter,
+  search,
+  stats,
+  recordId,
+}: Props) {
   const highlightedId = useNotificationHighlight(recordId);
-  const [filter, setFilter] =
-    useState<(typeof statusFilters)[number]["id"]>("all");
+  const { pending, setFilter, setPage } = useServerTable(filter, search);
   const [selected, setSelected] = useState<OrderRow | null>(null);
   const [menuId, setMenuId] = useState<string | null>(null);
-  const { query } = useAdminSearch();
-
-  const visible = useMemo(() => {
-    const byStatus =
-      filter === "all"
-        ? orders
-        : orders.filter((order) => order.status === filter);
-
-    return byStatus.filter((order) =>
-      matchesSearch(
-        query,
-        order.code,
-        order.name,
-        order.email,
-        order.phone,
-        order.occasion,
-        order.cakeName,
-        order.message,
-        order.notes,
-        order.dateLabel,
-        order.eventDateLabel
-      )
-    );
-  }, [orders, filter, query]);
-
-  const recordIndex = visible.findIndex((item) => item.id === recordId);
-  const pagination = useTablePagination(
-    visible, `${filter}:${query}`, TABLE_PAGE_SIZE,
-    recordIndex < 0 ? 1 : Math.floor(recordIndex / TABLE_PAGE_SIZE) + 1
-  );
-
   return (
     <div>
       <NotificationRecord recordId={recordId} />
@@ -360,9 +263,10 @@ export default function OrderManager({ orders, stats, recordId }: Props) {
         title="Order Management"
         description="Manage incoming requests and custom cake quotes."
         actions={
-          <button
-            type="button"
-            onClick={() => exportCsv(visible)}
+          // A plain link: the server builds the file from every matching order.
+          <a
+            href={`/admin/orders/export${tableQuery({ filter, search })}`}
+            download
             className="inline-flex items-center gap-2 rounded-xl border border-[#E0E0E0] bg-white px-4 py-2.5 text-sm font-semibold text-[#333] transition hover:bg-[#F7F7F7]"
           >
             <svg viewBox="0 0 24 24" className="h-4 w-4 fill-none stroke-current stroke-2" aria-hidden>
@@ -371,7 +275,7 @@ export default function OrderManager({ orders, stats, recordId }: Props) {
               <path d="M5 18h14" />
             </svg>
             Export
-          </button>
+          </a>
         }
       />
 
@@ -469,7 +373,10 @@ export default function OrderManager({ orders, stats, recordId }: Props) {
         </div>
       </div>
 
-      <div className="mt-6 overflow-hidden rounded-2xl border border-[#EBEBEB] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.04)]">
+      <div
+        aria-busy={pending}
+        className={`mt-6 overflow-hidden rounded-2xl border border-[#EBEBEB] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.04)] transition-opacity ${pending ? "opacity-60" : ""}`}
+      >
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead>
@@ -487,13 +394,13 @@ export default function OrderManager({ orders, stats, recordId }: Props) {
               {pagination.total === 0 ? (
                 <tr>
                     <td colSpan={7} className="px-5 py-12 text-center text-[#888]">
-                    {query.trim()
+                    {search
                       ? "No orders match this search."
                       : "No orders in this filter yet."}
                   </td>
                 </tr>
               ) : (
-                pagination.items.map((order) => (
+                orders.map((order) => (
                   <tr
                     key={order.id}
                     id={`record-${order.id}`}
@@ -604,7 +511,7 @@ export default function OrderManager({ orders, stats, recordId }: Props) {
           total={pagination.total}
           from={pagination.from}
           to={pagination.to}
-          onPageChange={pagination.setPage}
+          onPageChange={setPage}
           label="orders"
         />
       </div>

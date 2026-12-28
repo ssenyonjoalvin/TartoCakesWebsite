@@ -1,50 +1,28 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import TablePagination from "@/components/admin/TablePagination";
-import { useTablePagination } from "@/components/admin/useTablePagination";
-import { matchesSearch, useAdminSearch } from "@/components/admin/AdminSearch";
-
-export type CustomerInquiry = {
-  id: string;
-  code: string;
-  dateLabel: string;
-  occasion: string;
-  cakeName: string | null;
-  statusLabel: string;
-};
-
-export type CustomerRow = {
-  id: string;
-  code: string;
-  name: string;
-  email: string;
-  phone: string;
-  lastInquiry: string;
-  status: "quote" | "newsletter" | "active";
-  avatarTone: string;
-  inquiries: CustomerInquiry[];
-};
+import { tableQuery, useServerTable } from "@/components/admin/useServerTable";
+import {
+  customerStatusLabels as statusLabels,
+  type CustomerFilter,
+  type CustomerRow,
+} from "@/lib/admin-customer-types";
+import type { PageInfo } from "@/lib/admin-table-query";
 
 const filters = [
   { id: "all", label: "All Customers" },
   { id: "quote", label: "Quote Requested" },
-  { id: "newsletter", label: "Newsletter Subscribed" },
+  { id: "inactive", label: "No active order" },
   { id: "active", label: "Past Clients" },
 ] as const;
 
 const statusStyles = {
   quote: "bg-[#E8EFD8] text-[#4F5D2F]",
-  newsletter: "bg-[#EBEBEB] text-[#555]",
+  inactive: "bg-[#EBEBEB] text-[#555]",
   active: "bg-tarto-red text-white",
-} as const;
-
-const statusLabels = {
-  quote: "Quote Requested",
-  newsletter: "Newsletter Only",
-  active: "Active Order",
 } as const;
 
 const MENU_WIDTH = 180;
@@ -102,43 +80,25 @@ function initials(name: string) {
 
 type Props = {
   customers: CustomerRow[];
+  pagination: PageInfo;
+  filter: CustomerFilter;
+  search: string;
 };
 
-export default function CustomerDirectory({ customers }: Props) {
-  const [filter, setFilter] = useState<(typeof filters)[number]["id"]>("all");
+export default function CustomerDirectory({
+  customers,
+  pagination,
+  filter,
+  search,
+}: Props) {
+  const { pending, setFilter, setPage } = useServerTable(filter, search);
   const [selected, setSelected] = useState<CustomerRow | null>(null);
   const [menu, setMenu] = useState<MenuPlacement | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<HTMLButtonElement | null>(null);
-  const { query } = useAdminSearch();
 
-  const visible = useMemo(() => {
-    const byStatus =
-      filter === "all"
-        ? customers
-        : filter === "quote"
-          ? customers.filter((c) => c.status === "quote")
-          : filter === "newsletter"
-            ? customers.filter((c) => c.status === "newsletter")
-            : customers.filter((c) => c.status === "active");
-
-    return byStatus.filter((customer) =>
-      matchesSearch(
-        query,
-        customer.name,
-        customer.email,
-        customer.phone,
-        customer.code,
-        customer.lastInquiry
-      )
-    );
-  }, [customers, filter, query]);
-
-  const pagination = useTablePagination(visible, `${filter}:${query}`);
   const menuCustomer = menu
-    ? (pagination.items.find((item) => item.id === menu.id) ??
-      customers.find((item) => item.id === menu.id) ??
-      null)
+    ? (customers.find((item) => item.id === menu.id) ?? null)
     : null;
 
   useEffect(() => {
@@ -229,27 +189,20 @@ export default function CustomerDirectory({ customers }: Props) {
     <div>
       <AdminPageHeader
         title="Customer Directory"
-        description="Manage your quotes, newsletter subscribers, and client history"
+        description="Everyone who has asked for a cake, newest inquiry first"
         actions={
-          <>
-            <button
-              type="button"
-              className="inline-flex items-center gap-2 rounded-xl border border-[#E0E0E0] bg-white px-4 py-2.5 text-sm font-semibold text-[#333] transition hover:bg-[#F7F7F7]"
-            >
-              <svg viewBox="0 0 24 24" className="h-4 w-4 fill-none stroke-current stroke-2">
-                <path d="M12 4v12M8 12l4 4 4-4" />
-                <path d="M5 19h14" />
-              </svg>
-              Export CSV
-            </button>
-            <button
-              type="button"
-              className="inline-flex items-center gap-2 rounded-xl bg-tarto-red px-4 py-2.5 text-sm font-bold text-white transition hover:bg-tarto-red/90"
-            >
-              <span className="text-base leading-none">+</span>
-              New Customer
-            </button>
-          </>
+          // A plain link: the server builds the file from every matching customer.
+          <a
+            href={`/admin/customers/export${tableQuery({ filter, search })}`}
+            download
+            className="inline-flex items-center gap-2 rounded-xl border border-[#E0E0E0] bg-white px-4 py-2.5 text-sm font-semibold text-[#333] transition hover:bg-[#F7F7F7]"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4 fill-none stroke-current stroke-2" aria-hidden>
+              <path d="M12 4v12M8 12l4 4 4-4" />
+              <path d="M5 19h14" />
+            </svg>
+            Export CSV
+          </a>
         }
       />
 
@@ -276,7 +229,10 @@ export default function CustomerDirectory({ customers }: Props) {
         })}
       </div>
 
-      <div className="mt-5 overflow-hidden rounded-2xl border border-[#EBEBEB] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.04)]">
+      <div
+        aria-busy={pending}
+        className={`mt-5 overflow-hidden rounded-2xl border border-[#EBEBEB] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.04)] transition-opacity ${pending ? "opacity-60" : ""}`}
+      >
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead>
@@ -292,13 +248,15 @@ export default function CustomerDirectory({ customers }: Props) {
               {pagination.total === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-5 py-12 text-center text-[#888]">
-                    {query.trim()
+                    {search
                       ? "No customers match this search."
-                      : "No customers in this filter yet."}
+                      : filter === "all"
+                        ? "No customers yet. They will show here after their first quote request."
+                        : "No customers in this filter yet."}
                   </td>
                 </tr>
               ) : (
-                pagination.items.map((customer) => (
+                customers.map((customer) => (
                   <tr
                     key={customer.id}
                     className="border-b border-[#F5F5F5] last:border-0"
@@ -375,7 +333,7 @@ export default function CustomerDirectory({ customers }: Props) {
           to={pagination.to}
           onPageChange={(page) => {
             setMenu(null);
-            pagination.setPage(page);
+            setPage(page);
           }}
           label="customers"
         />

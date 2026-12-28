@@ -4,7 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import AdminLoginForm from "@/components/admin/AdminLoginForm";
 import { getAdminSession } from "@/lib/auth";
-
+//this is the main page
 export const metadata: Metadata = {
   title: "Admin Sign In",
   description: "Sign in to the Tarto Cakes UG admin dashboard.",
@@ -38,7 +38,7 @@ export default async function AdminLoginPage() {
                 width={72}
                 height={72}
                 className="h-full w-full object-cover"
-                priority
+                preload
               />
             </div>
             <p className="mt-3 font-brand text-3xl leading-none text-tarto-red">

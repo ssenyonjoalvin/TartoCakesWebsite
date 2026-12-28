@@ -100,6 +100,8 @@ function createClient() {
       ...parseDatabaseUrl(),
       connectionLimit: 2,
       allowPublicKeyRetrieval: true,
+      // The driver gives up after 1s by default, too short for a distant database.
+      connectTimeout: 10_000,
     }),
   });
 }

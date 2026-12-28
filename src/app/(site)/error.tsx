@@ -6,15 +6,15 @@ import { contactInfo, formatPhone, phoneHref } from "@/data/contact";
 
 type Props = {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 };
 
 /**
  * Shown when a public page throws (most often: the database is unreachable).
- * Header and footer still render because they live in the parent layout,
- * so customers can always call us even when the catalog is down.
+ * Header and footer still render because the parent layout tolerates failed
+ * reads, so customers can always call us even when the catalog is down.
  */
-export default function SiteError({ error, reset }: Props) {
+export default function SiteError({ error, retry }: Props) {
   useEffect(() => {
     console.error(error);
   }, [error]);
@@ -35,7 +35,7 @@ export default function SiteError({ error, reset }: Props) {
           can still reach us directly by phone.
         </p>
         <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-          <Button onClick={reset} size="lg">
+          <Button onClick={() => retry()} size="lg">
             Try again
           </Button>
           {phone ? (

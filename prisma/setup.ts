@@ -1,14 +1,25 @@
 import "dotenv/config";
 import { spawnSync } from "node:child_process";
+import { readdirSync } from "node:fs";
 import { createRequire } from "node:module";
-import mariadb from "mariadb";
+import mariadb, { type Connection } from "mariadb";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { PrismaClient } from "../src/generated/prisma/client";
-import { hashPassword } from "../src/lib/password";
-import { parseDatabaseUrl } from "../src/lib/db-url";
+import { isLocalDatabase, parseDatabaseUrl } from "../src/lib/db-url";
+import { createFirstAdmin } from "./first-admin";
 import { seedCatalog } from "./seed-catalog";
 
 const prismaCli = createRequire(import.meta.url).resolve("prisma/build/index.js");
+
+/** This script changes tables directly, so it must never touch a hosted database. */
+function assertLocalDatabase() {
+  const { host } = parseDatabaseUrl();
+  if (!isLocalDatabase(host)) {
+    throw new Error(
+      "Setup only runs against a database on this computer. DATABASE_URL points to a remote server, so nothing was changed."
+    );
+  }
+}
 
 function databaseName() {
   const name = parseDatabaseUrl().database;
@@ -41,7 +52,7 @@ function extractSql(output: string) {
 }
 
 async function withServerConnection<T>(
-  work: (connection: mariadb.Connection) => Promise<T>
+  work: (connection: Connection) => Promise<T>
 ) {
   const db = parseDatabaseUrl();
   const connection = await mariadb.createConnection({
@@ -70,37 +81,29 @@ async function ensureDatabase() {
   console.log(`Database ready: ${name}`);
 }
 
-const SCHEMA_TABLES = [
-  "cake_request_items",
-  "Cake",
-  "BlogPost",
-  "Customer",
-  "cake_reviews",
-  "cake_orders",
-  "MediaAsset",
-  "SiteSetting",
-  "AdminUser",
-  "admin_sessions",
-  "CakeFlavor",
-  "CakeSize",
-  "Occasion",
-];
+async function listTables(connection: Connection) {
+  const rows: { name: string }[] = await connection.query(
+    "SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()"
+  );
+  return rows.map((row) => row.name);
+}
 
-async function tableIsUsable(
-  connection: mariadb.Connection,
+/** Reads one row, so a table that exists but is damaged also counts as unusable. */
+async function assertTableReadable(
+  connection: Connection,
   table: string
 ) {
   try {
     await connection.query(`SELECT 1 FROM \`${table}\` LIMIT 1`);
-    return true;
   } catch (error) {
-    const code = Number((error as { errno?: number }).errno);
-    if ([1146, 1932].includes(code)) return false;
-    throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `This database has tables, but ${table} cannot be read, so setup stopped without changing anything. Back up the database before repairing it. (${reason.split("\n")[0]})`
+    );
   }
 }
 
-async function applySql(connection: mariadb.Connection, sql: string) {
+async function applySql(connection: Connection, sql: string) {
   const statements = sql
     .split("\n")
     .filter((line) => !line.trim().startsWith("--"))
@@ -120,51 +123,62 @@ async function applySql(connection: mariadb.Connection, sql: string) {
   }
 }
 
+function schemaDiff() {
+  return extractSql(
+    runPrisma(
+      [
+        "migrate",
+        "diff",
+        "--from-config-datasource",
+        "--to-schema",
+        "prisma/schema.prisma",
+        "--script",
+      ],
+      false
+    )
+  );
+}
+
+function migrationNames() {
+  return readdirSync("prisma/migrations", { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+}
+
+/**
+ * New databases are built from the migrations, exactly like the hosted one.
+ * A database made before the migrations existed is matched to the schema once,
+ * then marked as up to date so that later migrations apply normally.
+ */
 async function ensureSchema() {
   const name = databaseName();
 
   await withServerConnection(async (connection) => {
     await connection.query(`USE \`${name}\``);
-    const healthy = await tableIsUsable(connection, "AdminUser");
+    const tables = await listTables(connection);
+    if (tables.length > 0) await assertTableReadable(connection, "AdminUser");
 
-    if (!healthy) {
-      console.log("Clearing broken tables from a previous setup attempt...");
-      await connection.query("SET FOREIGN_KEY_CHECKS=0");
-      for (const table of SCHEMA_TABLES) {
-        await connection.query(`DROP TABLE IF EXISTS \`${table}\``);
+    if (tables.length > 0 && !tables.includes("_prisma_migrations")) {
+      const sql = schemaDiff();
+      if (/\bDROP\s+(TABLE|COLUMN)\b/i.test(sql)) {
+        throw new Error(
+          "Matching the schema would delete a table or column, so setup stopped without changing anything. Make this change with a reviewed migration instead."
+        );
       }
-      await connection.query("SET FOREIGN_KEY_CHECKS=1");
+      if (sql) {
+        console.log("Updating tables...");
+        await applySql(connection, sql);
+      }
+      if (schemaDiff()) {
+        throw new Error("Some tables still do not match the schema, so setup stopped. Compare them with prisma/schema.prisma.");
+      }
+      for (const migration of migrationNames()) {
+        runPrisma(["migrate", "resolve", "--applied", migration], false);
+      }
     }
 
-    const stillHealthy = await tableIsUsable(connection, "AdminUser");
-    const output = runPrisma(
-      stillHealthy
-        ? [
-            "migrate",
-            "diff",
-            "--from-config-datasource",
-            "--to-schema",
-            "prisma/schema.prisma",
-            "--script",
-          ]
-        : [
-            "migrate",
-            "diff",
-            "--from-empty",
-            "--to-schema",
-            "prisma/schema.prisma",
-            "--script",
-          ],
-      false
-    );
-    const sql = extractSql(output);
-    if (!sql) {
-      console.log("Tables already match the schema.");
-      return;
-    }
-
-    console.log("Creating tables...");
-    await applySql(connection, sql);
+    runPrisma(["migrate", "deploy"], false);
     console.log("Tables ready.");
   });
 }
@@ -182,33 +196,7 @@ function createClient() {
 }
 
 async function ensureAdmin() {
-  const email = (process.env.ADMIN_EMAIL ?? "admin@tartocakes.com")
-    .trim()
-    .toLowerCase();
-  if (process.env.NODE_ENV === "production" && !process.env.ADMIN_PASSWORD) {
-    throw new Error("Configure ADMIN_PASSWORD before creating the first administrator.");
-  }
-  const password = process.env.ADMIN_PASSWORD ?? "TartoAdmin2026";
-  const prisma = createClient();
-
-  const existing = await prisma.adminUser.count();
-  if (existing > 0) {
-    console.log("Admin account already exists.");
-    return;
-  }
-
-  await prisma.adminUser.create({
-    data: {
-      email,
-      name: "Tarto Admin",
-      passwordHash: hashPassword(password),
-      role: "ADMIN",
-      active: true,
-    },
-  });
-
-  console.log(`Created admin: ${email}`);
-  console.log("Password is the ADMIN_PASSWORD value in .env");
+  await createFirstAdmin(createClient());
 }
 
 async function ensureCatalogCakes() {
@@ -217,6 +205,7 @@ async function ensureCatalogCakes() {
 }
 
 async function main() {
+  assertLocalDatabase();
   await ensureDatabase();
   runPrisma(["generate"]);
   await ensureSchema();

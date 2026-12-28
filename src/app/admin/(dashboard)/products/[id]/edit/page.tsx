@@ -6,6 +6,7 @@ import { listMediaItems } from "@/lib/media";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import ProductForm from "@/components/admin/ProductForm";
 import type { ProductRow } from "@/components/admin/product-types";
+import { requireAdminSession } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Edit Cake" };
 
@@ -19,6 +20,8 @@ function asStringArray(value: unknown): string[] {
 }
 
 export default async function EditProductPage({ params }: Props) {
+  await requireAdminSession();
+
   const { id } = await params;
 
   const [cake, occasions, flavors, sizes, libraryItems] = await Promise.all([

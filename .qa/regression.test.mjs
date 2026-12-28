@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { parseEventDate, todayInKampala } from '../src/lib/quote-form.ts';
 import { readdirSync, readFileSync } from 'node:fs';
 import { isLocalDatabase, parseDatabaseUrl } from '../src/lib/db-url.ts';
+import { firstAdminPassword } from '../prisma/first-admin.ts';
 import { getAuthSecret } from '../src/lib/auth-secret.ts';
 import { paginateItems } from '../src/lib/table-pagination.ts';
 import { notificationReadKey, readNotificationIds } from '../src/lib/notification-read-state.ts';
@@ -31,7 +32,9 @@ test('bakery date crosses midnight in Kampala rather than UTC', () => {
 
 test('database verification modes never disable certificate verification', () => {
   for (const mode of ['VERIFY_CA', 'VERIFY_IDENTITY']) assert.equal(parseDatabaseUrl(`mysql://local@localhost/test?ssl-mode=${mode}`).ssl.rejectUnauthorized, true);
-  assert.equal(parseDatabaseUrl('mysql://local@localhost/test?ssl-mode=REQUIRED').ssl.rejectUnauthorized, false);
+  for (const query of ['', '?sslaccept=strict', '?sslaccept=accept_invalid_certs', '?ssl-mode=REQUIRED']) assert.equal(parseDatabaseUrl(`mysql://u:p@db.example.com:4000/test${query}`).ssl.rejectUnauthorized, true);
+  assert.equal(parseDatabaseUrl('mysql://u:p@db.example.com/test?ssl-mode=DISABLED').ssl, undefined);
+  assert.equal(parseDatabaseUrl('mysql://local@localhost/test').ssl, undefined);
   assert.equal(parseDatabaseUrl('mysql://local@localhost/test?ssl-mode=DISABLED').ssl, undefined);
 });
 
@@ -199,4 +202,18 @@ test('setup recognises only databases on this computer as local', () => {
 test('development never runs database setup by itself', () => {
   const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(scripts.predev, undefined);
+});
+
+test('a hosted database never gets a weak or example admin password', () => {
+  for (const password of [undefined, '', 'TartoAdmin2026', 'short']) assert.throws(() => firstAdminPassword(password, false));
+  assert.equal(firstAdminPassword('a-long-private-password', false), 'a-long-private-password');
+  assert.equal(firstAdminPassword('', true), 'TartoAdmin2026');
+});
+
+test('only reads are repeated after a lost connection', () => {
+  const source = readFileSync(new URL('../src/lib/prisma.ts', import.meta.url), 'utf8');
+  const start = source.indexOf('READ_OPERATIONS = new Set([');
+  const list = source.slice(start, source.indexOf(']);', start));
+  assert.match(list, /findMany/);
+  assert.doesNotMatch(list, /create|update|upsert|delete|execute/i);
 });

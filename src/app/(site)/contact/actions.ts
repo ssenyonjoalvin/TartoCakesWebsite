@@ -187,7 +187,9 @@ export async function submitQuoteRequest(
       ? await tx.customer.upsert({
           where: { email },
           create: { name, email, phone },
-          update: { name, phone },
+          // Anyone can type any email here, so never change a saved customer.
+          // The order below keeps the name and phone given this time.
+          update: {},
         })
       : await tx.customer.create({ data: { name, phone, email: null } });
 

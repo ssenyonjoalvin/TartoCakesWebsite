@@ -11,8 +11,8 @@ type MariaPool = ReturnType<MariaAdapter["underlyingDriver"]> & {
 type PrismaStore = {
   client?: PrismaClient;
   adapter?: MariaAdapter;
-  recovering?: boolean;
-  shutdownHook?: boolean;
+  /** Same client without the retry, so a retry can never retry itself. */
+  base?: PrismaClient;
 };
 
 const globalForPrisma = globalThis as typeof globalThis & {
@@ -40,11 +40,12 @@ function poolOptions() {
     acquireTimeout: envInt("DATABASE_ACQUIRE_TIMEOUT_MS", 5_000),
     connectTimeout: envInt("DATABASE_CONNECT_TIMEOUT_MS", 4_000),
     initializationTimeout: envInt("DATABASE_INIT_TIMEOUT_MS", 5_000),
-    idleTimeout: 0,
+    // TiDB Cloud drops connections after 340 idle seconds, so close them first.
+    idleTimeout: envInt("DATABASE_IDLE_TIMEOUT_S", 240),
+    minimumIdle: 0,
     allowPublicKeyRetrieval: true,
     resetAfterUse: false,
     keepAliveDelay: 5_000,
-    enableKeepAlive: true,
   };
 }
 
@@ -61,7 +62,7 @@ function isPoolError(error: unknown) {
   return (
     code === "P2039" ||
     code === "45028" ||
-    /pool timeout|pool is already closed|pool closed|Pool fails to create connection|Error during pool initialization|ECONNRESET|ECONNREFUSED|PROTOCOL_CONNECTION_LOST|Connection lost|Can't add new command when connection is not exists/i.test(
+    /pool timeout|pool is already closed|pool closed|Pool fails to create connection|Error during pool initialization|ECONNRESET|ECONNABORTED|EPIPE|ECONNREFUSED|PROTOCOL_CONNECTION_LOST|Connection lost|Can't add new command when connection is not exists/i.test(
       message
     )
   );
@@ -94,18 +95,6 @@ function pinAdapter(adapter: MariaAdapter) {
   return adapter;
 }
 
-function installShutdownHook() {
-  if (store.shutdownHook || typeof process === "undefined") return;
-  store.shutdownHook = true;
-
-  const halt = () => {
-    process.exit(0);
-  };
-
-  process.once("SIGTERM", halt);
-  process.once("SIGINT", halt);
-}
-
 /**
  * Next.js HMR and Prisma `$disconnect()` call `pool.end()`. That marks the
  * pool closed immediately (`active=0 idle=0`). Keep one adapter for the
@@ -127,6 +116,23 @@ function modelKey(model: string) {
   return model.charAt(0).toLowerCase() + model.slice(1);
 }
 
+/** Running these twice changes nothing, so they are safe to repeat. */
+const READ_OPERATIONS = new Set([
+  "findUnique",
+  "findUniqueOrThrow",
+  "findFirst",
+  "findFirstOrThrow",
+  "findMany",
+  "count",
+  "aggregate",
+  "groupBy",
+]);
+
+/**
+ * Repeats a read once when its connection drops. Writes are never repeated:
+ * the database may have saved the first attempt before the connection was
+ * lost, and a repeat would run outside any transaction it belonged to.
+ */
 function withPoolRetry(client: PrismaClient) {
   return client.$extends({
     query: {
@@ -135,22 +141,18 @@ function withPoolRetry(client: PrismaClient) {
           try {
             return await query(args);
           } catch (error) {
-            if (store.recovering || !isPoolError(error)) throw error;
+            if (!READ_OPERATIONS.has(operation) || !isPoolError(error)) throw error;
             // This request already waited the full timeout, so don't wait again.
-            // Keep the pool too: it reconnects by itself, and closing it would
-            // fail the queries running beside this one.
             if (isPoolTimeout(error)) throw error;
-            store.recovering = true;
-            try {
-              resetPrisma();
-              const next = getClient() as unknown as Record<
-                string,
-                Record<string, (queryArgs: typeof args) => Promise<unknown>>
-              >;
-              return await next[modelKey(model)][operation](args);
-            } finally {
-              store.recovering = false;
-            }
+
+            // The pool replaces dropped connections itself. getClient() only
+            // builds a new one if the pool was closed.
+            getClient();
+            const base = store.base as unknown as Record<
+              string,
+              Record<string, (queryArgs: typeof args) => Promise<unknown>>
+            >;
+            return await base[modelKey(model)][operation](args);
           }
         },
       },
@@ -159,11 +161,11 @@ function withPoolRetry(client: PrismaClient) {
 }
 
 function createPrismaClient() {
-  installShutdownHook();
   const client = new PrismaClient({
     adapter: new PersistentMariaDb(poolOptions()),
   });
   client.$disconnect = async () => {};
+  store.base = client;
   return withPoolRetry(client);
 }
 
@@ -171,6 +173,7 @@ function resetPrisma() {
   discardAdapter(store.adapter);
   store.adapter = undefined;
   store.client = undefined;
+  store.base = undefined;
 }
 
 function getClient() {

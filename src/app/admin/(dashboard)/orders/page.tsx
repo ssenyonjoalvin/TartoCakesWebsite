@@ -109,9 +109,9 @@ export default async function AdminOrdersPage({
     return {
       id: row.id,
       code: orderCode(row.id, row.status),
-      name: row.customer?.name || row.name,
-      email: row.customer?.email || row.email,
-      phone: row.customer?.phone || row.phone,
+      name: row.name || row.customer?.name || "",
+      email: row.email || row.customer?.email || "",
+      phone: row.phone || row.customer?.phone || "",
       dateLabel: row.createdAt.toLocaleString("en-US", {
         month: "short",
         day: "numeric",

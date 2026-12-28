@@ -51,7 +51,7 @@ Customers submit:
 - Up to 3 reference photos (optional)
 - Comments for the team (optional)
 
-Each request is saved as a new order and the customer record is created or updated by email.
+Each request is saved as a new order and linked to a customer record by email. An existing customer record is never changed from the public form.
 
 ### Cake reviews
 
@@ -172,7 +172,21 @@ npm run db:studio  # browse tables at http://localhost:5555
 npm run db:migrate # create/apply Prisma migrations
 ```
 
-The first admin account is created by `npm run setup` if the users table is empty. First login also creates one if none exists.
+The first admin account is created by `npm run setup` if the users table is empty. Logging in never creates an account.
+
+### Hosted database (TiDB Cloud)
+
+1. Create a **MySQL-compatible Starter** instance in the Frankfurt region.
+2. Set `DATABASE_URL` to `mysql://<user>:<password>@<host>:4000/tarto_cakes?sslaccept=strict`. The connection is always encrypted and the certificate is always checked.
+3. Set `ADMIN_EMAIL` and a private `ADMIN_PASSWORD` of at least 12 characters. The example password is refused.
+4. Run these once from your computer:
+
+```bash
+npm run db:deploy  # create or update tables from prisma/migrations
+npm run db:seed    # starting catalog and first admin; does nothing once an admin exists
+```
+
+After a schema change, create the migration locally with `npm run db:migrate`, commit it, and run `npm run db:deploy` against the hosted database before deploying the code. Never run `db:migrate` against the hosted database, because it can offer to erase it.
 
 Add cakes, flavours, sizes, and occasions in admin. Those catalog lists drive the public gallery and quote form.
 

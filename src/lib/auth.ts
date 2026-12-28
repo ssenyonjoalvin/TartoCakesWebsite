@@ -3,7 +3,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { hashPassword, verifyPassword } from "@/lib/password";
+import { verifyPassword } from "@/lib/password";
 import { ADMIN_SESSION_COOKIE } from "@/lib/admin-session-cookie";
 import { getAuthSecret } from "@/lib/auth-secret";
 import type { AdminRole } from "@/generated/prisma/client";
@@ -21,35 +21,7 @@ export type AdminSession = {
   avatarUrl: string | null;
 };
 
-function getBootstrapEmail() {
-  return (process.env.ADMIN_EMAIL ?? "admin@tartocakes.com").trim().toLowerCase();
-}
-
-function getBootstrapPassword() {
-  if (process.env.NODE_ENV === "production" && !process.env.ADMIN_PASSWORD) {
-    throw new Error("Configure ADMIN_PASSWORD before creating the first administrator.");
-  }
-  return process.env.ADMIN_PASSWORD ?? "TartoAdmin2026";
-}
-
-export async function ensureBootstrapAdmin() {
-  const count = await prisma.adminUser.count();
-  if (count > 0) return;
-
-  await prisma.adminUser.create({
-    data: {
-      email: getBootstrapEmail(),
-      name: "Tarto Admin",
-      passwordHash: hashPassword(getBootstrapPassword()),
-      role: "ADMIN",
-      active: true,
-    },
-  });
-}
-
 export async function verifyAdminCredentials(email: string, password: string) {
-  await ensureBootstrapAdmin();
-
   const givenEmail = email.trim().toLowerCase();
   if (!givenEmail || !password) return null;
 

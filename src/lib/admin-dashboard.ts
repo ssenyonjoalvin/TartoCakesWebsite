@@ -338,7 +338,7 @@ function buildScheduleItems(orders: OrderRecord[]): DashboardScheduleItem[] {
       return {
         id: order.id,
         code: orderCode(order.id, order.status),
-        customerName: order.customer?.name || order.name,
+        customerName: order.name || order.customer?.name || "",
         cakeName,
         occasion,
         statusLabel: status.label,
@@ -460,8 +460,8 @@ export async function getDashboardData(
       return {
         id: order.id,
         code: orderCode(order.id, order.status),
-        name: order.customer?.name || order.name,
-        email: order.customer?.email || order.email,
+        name: order.name || order.customer?.name || "",
+        email: order.email || order.customer?.email || "",
         occasion,
         occasionTone: occasionTone(occasion, order.occasion?.slug),
         cakeName: order.cakeName ?? order.cake?.name ?? null,

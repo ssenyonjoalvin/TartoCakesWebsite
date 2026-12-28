@@ -1,5 +1,4 @@
-import { redirect } from "next/navigation";
-import { getAdminSession } from "@/lib/auth";
+import { requireAdminSession } from "@/lib/auth";
 import { getAdminNotifications } from "@/lib/admin-notifications";
 import AdminShell from "@/components/admin/AdminShell";
 
@@ -10,8 +9,8 @@ export default async function AdminDashboardLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const session = await getAdminSession();
-  if (!session) redirect("/admin/login");
+  // Protects this layout's own data only. Every page must check for itself.
+  const session = await requireAdminSession();
 
   const notifications = await getAdminNotifications(session.id);
 

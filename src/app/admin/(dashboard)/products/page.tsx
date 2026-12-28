@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import ProductManager from "@/components/admin/ProductManager";
 import type { ProductRow } from "@/components/admin/product-types";
+import { requireAdminSession } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Product Management" };
 
@@ -11,6 +12,8 @@ function asStringArray(value: unknown): string[] {
 }
 
 export default async function AdminProductsPage() {
+  await requireAdminSession();
+
   const [cakes, occasions, flavors, sizes] = await Promise.all([
     prisma.cake.findMany({
       orderBy: { updatedAt: "desc" },

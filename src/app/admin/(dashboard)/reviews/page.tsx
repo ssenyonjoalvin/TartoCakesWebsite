@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import ReviewManager, {
   type ReviewRow,
 } from "@/components/admin/ReviewManager";
+import { requireAdminSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Review Management" };
@@ -20,6 +21,8 @@ export default async function AdminReviewsPage({
 }: {
   searchParams: Promise<{ record?: string | string[]; visit?: string | string[] }>;
 }) {
+  await requireAdminSession();
+
   const params = await searchParams;
   const recordId = typeof params.record === "string" ? params.record : undefined;
   const [rows, pending, approved, hidden] = await Promise.all([

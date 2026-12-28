@@ -37,9 +37,9 @@ function poolOptions() {
     database: db.database,
     ssl: db.ssl,
     connectionLimit: envInt("DATABASE_CONNECTION_LIMIT", isProd ? 10 : 5),
-    acquireTimeout: envInt("DATABASE_ACQUIRE_TIMEOUT_MS", 20_000),
-    connectTimeout: envInt("DATABASE_CONNECT_TIMEOUT_MS", 8_000),
-    initializationTimeout: envInt("DATABASE_INIT_TIMEOUT_MS", 12_000),
+    acquireTimeout: envInt("DATABASE_ACQUIRE_TIMEOUT_MS", 5_000),
+    connectTimeout: envInt("DATABASE_CONNECT_TIMEOUT_MS", 4_000),
+    initializationTimeout: envInt("DATABASE_INIT_TIMEOUT_MS", 5_000),
     idleTimeout: 0,
     allowPublicKeyRetrieval: true,
     resetAfterUse: false,
@@ -65,6 +65,12 @@ function isPoolError(error: unknown) {
       message
     )
   );
+}
+
+/** No connection became free in time, usually because the database is down. */
+function isPoolTimeout(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  return /pool timeout|\b45028\b/i.test(message);
 }
 
 function discardAdapter(adapter: MariaAdapter | undefined) {
@@ -130,6 +136,10 @@ function withPoolRetry(client: PrismaClient) {
             return await query(args);
           } catch (error) {
             if (store.recovering || !isPoolError(error)) throw error;
+            // This request already waited the full timeout, so don't wait again.
+            // Keep the pool too: it reconnects by itself, and closing it would
+            // fail the queries running beside this one.
+            if (isPoolTimeout(error)) throw error;
             store.recovering = true;
             try {
               resetPrisma();

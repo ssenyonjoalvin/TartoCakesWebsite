@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseEventDate, todayInKampala } from '../src/lib/quote-form.ts';
-import { parseDatabaseUrl } from '../src/lib/db-url.ts';
+import { readdirSync, readFileSync } from 'node:fs';
+import { isLocalDatabase, parseDatabaseUrl } from '../src/lib/db-url.ts';
 import { getAuthSecret } from '../src/lib/auth-secret.ts';
 import { paginateItems } from '../src/lib/table-pagination.ts';
 import { notificationReadKey, readNotificationIds } from '../src/lib/notification-read-state.ts';
@@ -174,4 +175,28 @@ test('comparison previews name the cakes and use a light photo', async () => {
   assert.deepEqual(comparisonPreview([{ name: 'A', image: '' }, { name: 'B', image: '/b.jpg' }]), { title: 'A vs B', image: { url: '/b.jpg', alt: 'B' } });
   assert.equal(comparisonPreview([{ name: 'A', image: '' }, { name: 'B', image: '' }]).image, null);
   assert.equal(comparisonPreview([{ name: 'A', image: '/a.jpg' }]), null);
+});
+
+test('every admin page checks the login before doing anything else', () => {
+  const root = new URL('../src/app/admin/(dashboard)/', import.meta.url);
+  const pages = readdirSync(root, { recursive: true }).map(String).filter((file) => /(^|[\\/])page\.tsx$/.test(file));
+  assert.ok(pages.length >= 22, `expected the admin pages, found ${pages.length}`);
+  for (const page of pages) {
+    const source = readFileSync(new URL(page.replaceAll('\\', '/'), root), 'utf8');
+    const body = source.slice(source.indexOf('export default async function'));
+    // The first statement after the parameter list must be the check.
+    assert.match(body, /^export default async function \w+\([\s\S]*?\) \{\s*(const session = )?await requireAdminSession\(/, page);
+    assert.ok(body.indexOf('await ') === body.indexOf('await requireAdminSession('), `${page} awaits something before the check`);
+    assert.doesNotMatch(source, /generateMetadata/, `${page} must not load data in generateMetadata`);
+  }
+});
+
+test('setup recognises only databases on this computer as local', () => {
+  for (const host of ['localhost', '127.0.0.1', '::1']) assert.equal(isLocalDatabase(host), true);
+  for (const host of ['db.example.com', 'localhost.example.com', '10.0.0.5', '']) assert.equal(isLocalDatabase(host), false);
+});
+
+test('development never runs database setup by itself', () => {
+  const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(scripts.predev, undefined);
 });

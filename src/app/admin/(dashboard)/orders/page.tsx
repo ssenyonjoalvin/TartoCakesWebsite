@@ -5,6 +5,7 @@ import OrderManager, {
   type OrderRow,
   type OrderUiStatus,
 } from "@/components/admin/OrderManager";
+import { requireAdminSession } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Order Management" };
 
@@ -67,6 +68,8 @@ export default async function AdminOrdersPage({
 }: {
   searchParams: Promise<{ record?: string | string[]; visit?: string | string[] }>;
 }) {
+  await requireAdminSession();
+
   const params = await searchParams;
   const recordId = typeof params.record === "string" ? params.record : undefined;
   const today = startOfToday();

@@ -8,9 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node --import tsx --test .qa/regression.test.mjs",
+    "test:admin-access": "tsx .qa/admin-access.mjs",
     "postinstall": "prisma generate",
     "setup": "tsx prisma/setup.ts",
-    "predev": "tsx prisma/setup.ts",
     "db:setup": "tsx prisma/setup.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
@@ -21,11 +21,11 @@
     "db:studio": "prisma studio"
   },
   "dependencies": {
-    "@prisma/adapter-mariadb": "^7.9.1",
-    "@prisma/client": "^7.9.1",
+    "@prisma/adapter-mariadb": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "cloudinary": "^2.11.0",
     "dotenv": "^17.4.2",
-    "next": "16.4.6",
+    "next": "16.5.3",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },
@@ -35,8 +35,8 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.6",
-    "prisma": "^7.9.1",
+    "eslint-config-next": "16.5.3",
+    "prisma": "^7.10.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.12",
     "typescript": "^5"

@@ -1,14 +1,24 @@
 import "dotenv/config";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import mariadb from "mariadb";
+import mariadb, { type Connection } from "mariadb";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { hashPassword } from "../src/lib/password";
-import { parseDatabaseUrl } from "../src/lib/db-url";
+import { isLocalDatabase, parseDatabaseUrl } from "../src/lib/db-url";
 import { seedCatalog } from "./seed-catalog";
 
 const prismaCli = createRequire(import.meta.url).resolve("prisma/build/index.js");
+
+/** This script changes tables directly, so it must never touch a hosted database. */
+function assertLocalDatabase() {
+  const { host } = parseDatabaseUrl();
+  if (!isLocalDatabase(host)) {
+    throw new Error(
+      "Setup only runs against a database on this computer. DATABASE_URL points to a remote server, so nothing was changed."
+    );
+  }
+}
 
 function databaseName() {
   const name = parseDatabaseUrl().database;
@@ -41,7 +51,7 @@ function extractSql(output: string) {
 }
 
 async function withServerConnection<T>(
-  work: (connection: mariadb.Connection) => Promise<T>
+  work: (connection: Connection) => Promise<T>
 ) {
   const db = parseDatabaseUrl();
   const connection = await mariadb.createConnection({
@@ -70,37 +80,29 @@ async function ensureDatabase() {
   console.log(`Database ready: ${name}`);
 }
 
-const SCHEMA_TABLES = [
-  "cake_request_items",
-  "Cake",
-  "BlogPost",
-  "Customer",
-  "cake_reviews",
-  "cake_orders",
-  "MediaAsset",
-  "SiteSetting",
-  "AdminUser",
-  "admin_sessions",
-  "CakeFlavor",
-  "CakeSize",
-  "Occasion",
-];
+async function listTables(connection: Connection) {
+  const rows: { name: string }[] = await connection.query(
+    "SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()"
+  );
+  return rows.map((row) => row.name);
+}
 
-async function tableIsUsable(
-  connection: mariadb.Connection,
+/** Reads one row, so a table that exists but is damaged also counts as unusable. */
+async function assertTableReadable(
+  connection: Connection,
   table: string
 ) {
   try {
     await connection.query(`SELECT 1 FROM \`${table}\` LIMIT 1`);
-    return true;
   } catch (error) {
-    const code = Number((error as { errno?: number }).errno);
-    if ([1146, 1932].includes(code)) return false;
-    throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `This database has tables, but ${table} cannot be read, so setup stopped without changing anything. Back up the database before repairing it. (${reason.split("\n")[0]})`
+    );
   }
 }
 
-async function applySql(connection: mariadb.Connection, sql: string) {
+async function applySql(connection: Connection, sql: string) {
   const statements = sql
     .split("\n")
     .filter((line) => !line.trim().startsWith("--"))
@@ -125,20 +127,11 @@ async function ensureSchema() {
 
   await withServerConnection(async (connection) => {
     await connection.query(`USE \`${name}\``);
-    const healthy = await tableIsUsable(connection, "AdminUser");
+    const isEmpty = (await listTables(connection)).length === 0;
+    if (!isEmpty) await assertTableReadable(connection, "AdminUser");
 
-    if (!healthy) {
-      console.log("Clearing broken tables from a previous setup attempt...");
-      await connection.query("SET FOREIGN_KEY_CHECKS=0");
-      for (const table of SCHEMA_TABLES) {
-        await connection.query(`DROP TABLE IF EXISTS \`${table}\``);
-      }
-      await connection.query("SET FOREIGN_KEY_CHECKS=1");
-    }
-
-    const stillHealthy = await tableIsUsable(connection, "AdminUser");
     const output = runPrisma(
-      stillHealthy
+      !isEmpty
         ? [
             "migrate",
             "diff",
@@ -161,6 +154,11 @@ async function ensureSchema() {
     if (!sql) {
       console.log("Tables already match the schema.");
       return;
+    }
+    if (/\bDROP\s+(TABLE|COLUMN)\b/i.test(sql)) {
+      throw new Error(
+        "Matching the schema would delete a table or column, so setup stopped without changing anything. Make this change with a reviewed migration instead."
+      );
     }
 
     console.log("Creating tables...");
@@ -217,6 +215,7 @@ async function ensureCatalogCakes() {
 }
 
 async function main() {
+  assertLocalDatabase();
   await ensureDatabase();
   runPrisma(["generate"]);
   await ensureSchema();

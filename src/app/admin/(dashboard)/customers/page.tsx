@@ -3,6 +3,7 @@ import CustomerDirectory, {
   type CustomerRow,
 } from "@/components/admin/CustomerDirectory";
 import { prisma } from "@/lib/prisma";
+import { requireAdminSession } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Customer Management" };
 
@@ -63,6 +64,8 @@ function mapInquiryStatus(status: string) {
 }
 
 export default async function AdminCustomersPage() {
+  await requireAdminSession();
+
   let customers = demoCustomers;
 
   try {

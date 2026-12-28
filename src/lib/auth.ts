@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { cache } from "react";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { ADMIN_SESSION_COOKIE } from "@/lib/admin-session-cookie";
@@ -143,6 +144,24 @@ export async function destroyCurrentAdminSession() {
 
 export async function destroyUserSessions(userId: string) {
   await prisma.adminSession.deleteMany({ where: { userId } });
+}
+
+/**
+ * Gate for every admin page. Call it as the FIRST line of the page, before any
+ * query, and outside try/catch (redirect() works by throwing).
+ *
+ * A check in the layout is not enough: Next.js renders the layout and the page
+ * separately, so the page's data is still sent even when the layout redirects.
+ *
+ * Pass "ADMIN" for pages that editors must not see.
+ */
+export async function requireAdminSession(
+  role?: AdminRole
+): Promise<AdminSession> {
+  const session = await getAdminSession();
+  if (!session) redirect("/admin/login");
+  if (role && session.role !== role) redirect("/admin");
+  return session;
 }
 
 export const getAdminSession = cache(async (): Promise<AdminSession | null> => {

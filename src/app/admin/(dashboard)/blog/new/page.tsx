@@ -4,10 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { listMediaItems } from "@/lib/media";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import BlogPostForm from "@/components/admin/BlogPostForm";
+import { requireAdminSession } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Create Blog Post" };
 
 export default async function NewBlogPostPage() {
+  await requireAdminSession();
+
   const [occasions, libraryItems] = await Promise.all([
     prisma.occasion.findMany({
       where: { active: true },

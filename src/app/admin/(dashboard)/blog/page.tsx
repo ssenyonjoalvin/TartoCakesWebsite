@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import BlogManager, { type BlogRow } from "@/components/admin/BlogManager";
+import { requireAdminSession } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Blog Management" };
 
@@ -14,6 +15,8 @@ function initials(name: string) {
 }
 
 export default async function AdminBlogPage() {
+  await requireAdminSession();
+
   const rows = await prisma.blogPost.findMany({
     orderBy: { updatedAt: "desc" },
     include: {

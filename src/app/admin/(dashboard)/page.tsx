@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import DashboardOverview from "@/components/admin/DashboardOverview";
-import { getAdminSession } from "@/lib/auth";
+import { requireAdminSession } from "@/lib/auth";
 import {
   getDashboardData,
 } from "@/lib/admin-dashboard";
@@ -16,8 +15,7 @@ type Props = {
 };
 
 export default async function AdminDashboardPage({ searchParams }: Props) {
-  const session = await getAdminSession();
-  if (!session) redirect("/admin/login");
+  const session = await requireAdminSession();
 
   const params = await searchParams;
   const period = parseDashboardPeriod(params.period);

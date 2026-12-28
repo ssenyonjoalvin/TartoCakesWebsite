@@ -12,6 +12,11 @@ function sslOptionsFor(url: URL) {
   return { rejectUnauthorized: mode === "VERIFY_CA" || mode === "VERIFY_IDENTITY" };
 }
 
+/** True only for a database on this computer. */
+export function isLocalDatabase(host: string) {
+  return ["localhost", "127.0.0.1", "::1", "[::1]"].includes(host);
+}
+
 export function parseDatabaseUrl(raw = process.env.DATABASE_URL) {
   if (!raw) {
     throw new Error("DATABASE_URL is not set");

@@ -160,7 +160,7 @@ npm run setup
 npm run dev
 ```
 
-`npm run dev` also runs setup first. Open [http://localhost:3000](http://localhost:3000).
+Run setup once, and again after pulling schema changes. It only works with a database on this computer and stops rather than delete a table or column. `npm run dev` never changes the database. Open [http://localhost:3000](http://localhost:3000).
 
 Sign in at `/admin/login` with `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env` (defaults: `admin@tartocakes.com` / `TartoAdmin2026`).
 

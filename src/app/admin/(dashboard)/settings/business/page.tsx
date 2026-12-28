@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import BusinessInfoForm from "@/components/admin/BusinessInfoForm";
 import { getSiteSettings } from "@/lib/site-settings";
+import { requireAdminSession } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Business & Delivery" };
 
 export default async function BusinessSettingsPage() {
+  await requireAdminSession();
+
   const { business } = await getSiteSettings();
 
   return (

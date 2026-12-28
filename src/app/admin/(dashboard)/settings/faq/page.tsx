@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import FaqManager from "@/components/admin/FaqManager";
 import { getSiteSettings } from "@/lib/site-settings";
+import { requireAdminSession } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "FAQ" };
 
 export default async function FaqSettingsPage() {
+  await requireAdminSession();
+
   const { faq } = await getSiteSettings();
 
   return (

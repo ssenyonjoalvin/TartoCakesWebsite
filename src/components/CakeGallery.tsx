@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { memo, useDeferredValue, useMemo, useState } from "react";
 import CakeCard from "@/components/CakeCard";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import {
@@ -43,6 +43,18 @@ type Props = {
   initialFilters: CatalogFilters;
 };
 
+const GalleryCard = memo(CakeCard);
+
+const CakeGrid = memo(function CakeGrid({ cakes }: { cakes: GalleryCake[] }) {
+  return (
+    <div className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {cakes.map((cake, index) => (
+        <GalleryCard key={cake.id} cake={cake} showOccasion loadFirst={index === 0} />
+      ))}
+    </div>
+  );
+});
+
 const controlClass =
   "min-h-11 w-full rounded-full border border-tarto-ink/15 bg-white px-4 text-base text-tarto-ink outline-none focus:border-tarto-red focus:ring-2 focus:ring-tarto-red/25 sm:text-sm";
 
@@ -74,9 +86,12 @@ export default function CakeGallery({
     );
   }
 
+  // The buttons and search box update at once; the list of cakes follows as
+  // soon as the phone has time, so taps and typing never wait for it.
+  const listFilters = useDeferredValue(filters);
   const results = useMemo(
-    () => applyCatalogFilters(cakes, filters),
-    [cakes, filters]
+    () => applyCatalogFilters(cakes, listFilters),
+    [cakes, listFilters]
   );
 
   const filtered = hasActiveFilters(filters);
@@ -213,11 +228,7 @@ export default function CakeGallery({
       </div>
 
       {results.length > 0 ? (
-        <div className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {results.map((cake) => (
-            <CakeCard key={cake.id} cake={cake} showOccasion />
-          ))}
-        </div>
+        <CakeGrid cakes={results} />
       ) : (
         <div className="mt-6 rounded-2xl bg-white px-6 py-12 text-center">
           <p className="text-lg font-bold text-tarto-ink">No cakes found</p>

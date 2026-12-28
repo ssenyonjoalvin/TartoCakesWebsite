@@ -27,8 +27,8 @@ export default function CakeImageGallery({ name, images }: Props) {
           src={active}
           alt={name}
           fill
-          priority
-          quality={95}
+          preload
+          fetchPriority="high"
           sizes="(max-width: 1024px) 90vw, 520px"
           className="object-cover object-center"
         />

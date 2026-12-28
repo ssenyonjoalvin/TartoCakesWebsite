@@ -68,8 +68,8 @@ export default async function BlogPage({ searchParams }: {
                     src={featured.image}
                     alt={featured.title}
                     fill
-                    priority
-                    quality={90}
+                    preload
+                    fetchPriority="high"
                     sizes="(max-width: 1024px) 100vw, 70vw"
                     className="object-cover object-center"
                   />
@@ -111,7 +111,6 @@ export default async function BlogPage({ searchParams }: {
                         src={post.image}
                         alt={post.title}
                         fill
-                        quality={85}
                         sizes="(max-width: 768px) 100vw, 35vw"
                         className="object-cover object-center"
                       />

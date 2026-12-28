@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { parseEventDate, todayInKampala } from '../src/lib/quote-form.ts';
 import { readdirSync, readFileSync } from 'node:fs';
 import { isLocalDatabase, parseDatabaseUrl } from '../src/lib/db-url.ts';
+import { pageInfo, pageParam } from '../src/lib/admin-table-query.ts';
+import { csvCell } from '../src/lib/orders-csv.ts';
+import { fitWithin } from '../src/lib/shrink-photo.ts';
 import { firstAdminPassword } from '../prisma/first-admin.ts';
 import { getAuthSecret } from '../src/lib/auth-secret.ts';
 import { paginateItems } from '../src/lib/table-pagination.ts';
@@ -216,4 +219,25 @@ test('only reads are repeated after a lost connection', () => {
   const list = source.slice(start, source.indexOf(']);', start));
   assert.match(list, /findMany/);
   assert.doesNotMatch(list, /create|update|upsert|delete|execute/i);
+});
+
+test('table pages stay inside the available range', () => {
+  assert.deepEqual(pageInfo(0, 5), { page: 1, totalPages: 1, total: 0, from: 0, to: 0, skip: 0, take: 10 });
+  assert.deepEqual(pageInfo(25, 99), { page: 3, totalPages: 3, total: 25, from: 21, to: 25, skip: 20, take: 10 });
+  for (const page of ['0', '-1', '1.5', 'abc', '99999999999']) assert.equal(pageParam({ page }), null);
+  assert.equal(pageParam({ page: ['2', '3'] }), null);
+  assert.equal(pageParam({ page: '4' }), 4);
+});
+
+test('exported order text cannot run as a spreadsheet formula', () => {
+  assert.equal(csvCell('=HYPERLINK("http://x")'), '"\'=HYPERLINK(""http://x"")"');
+  for (const value of ['@SUM(A1)', '-1+1', '+cmd|x']) assert.ok(csvCell(value).startsWith("\"'"), value);
+  assert.equal(csvCell('+256 700 000 000'), '"+256 700 000 000"');
+  assert.equal(csvCell('Happy\nBirthday'), '"Happy Birthday"');
+});
+
+test('photos are scaled down to fit and never enlarged', () => {
+  assert.deepEqual(fitWithin(4000, 3000), { width: 1600, height: 1200 });
+  assert.deepEqual(fitWithin(3000, 4000), { width: 1200, height: 1600 });
+  assert.deepEqual(fitWithin(800, 600), { width: 800, height: 600 });
 });

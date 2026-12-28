@@ -38,7 +38,7 @@ export default async function AdminLoginPage() {
                 width={72}
                 height={72}
                 className="h-full w-full object-cover"
-                priority
+                preload
               />
             </div>
             <p className="mt-3 font-brand text-3xl leading-none text-tarto-red">

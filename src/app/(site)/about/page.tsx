@@ -87,8 +87,8 @@ export default function AboutPage() {
                   src="/images/about-hero.jpg"
                   alt="Tarto baker decorating a layered cake"
                   fill
-                  priority
-                  quality={92}
+                  preload
+                  fetchPriority="high"
                   sizes="(max-width: 1024px) 90vw, 50vw"
                   className="object-cover"
                 />

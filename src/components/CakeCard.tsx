@@ -22,9 +22,11 @@ type Props = {
   };
   /** Show the occasion badge (useful in the mixed catalog, noise on related cakes). */
   showOccasion?: boolean;
+  /** Load the photo first. Only for the first card near the top of a page. */
+  loadFirst?: boolean;
 };
 
-export default function CakeCard({ cake, showOccasion = false }: Props) {
+export default function CakeCard({ cake, showOccasion = false, loadFirst = false }: Props) {
   const reviewCount = cake.reviewSummary?.count ?? 0;
 
   return (
@@ -41,6 +43,8 @@ export default function CakeCard({ cake, showOccasion = false }: Props) {
               src={cake.image}
               alt={cake.name}
               fill
+              loading={loadFirst ? "eager" : "lazy"}
+              fetchPriority={loadFirst ? "high" : "auto"}
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
               className="object-cover object-center transition duration-500 group-hover:scale-105"
             />

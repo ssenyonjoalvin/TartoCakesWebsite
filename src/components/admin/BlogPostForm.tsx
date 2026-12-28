@@ -10,6 +10,7 @@ import {
 } from "@/app/admin/(dashboard)/blog/actions";
 import MediaLibraryPicker from "@/components/admin/MediaLibraryPicker";
 import CopyBlogPromptButton from "@/components/admin/CopyBlogPromptButton";
+import { shrinkInputFiles } from "@/lib/shrink-photo";
 import type { MediaItem } from "@/lib/media-types";
 
 const initialState: BlogFormState = {};
@@ -257,8 +258,10 @@ export default function BlogPostForm({
           accept="image/jpeg,image/png,image/webp,image/gif"
           required={!hasCover}
           className={`${inputClass} mt-3 file:mr-3 file:rounded-lg file:border-0 file:bg-tarto-red file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white`}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
+          onChange={async (event) => {
+            const files = await shrinkInputFiles(event.currentTarget);
+            if (!files) return;
+            const file = files[0];
             setCoverPreview(file ? URL.createObjectURL(file) : null);
             if (file) {
               setKeepCover(false);
@@ -366,8 +369,9 @@ export default function BlogPostForm({
           accept="image/jpeg,image/png,image/webp,image/gif"
           multiple
           className={`${inputClass} mt-3 file:mr-3 file:rounded-lg file:border-0 file:bg-tarto-red file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white`}
-          onChange={(event) => {
-            const files = Array.from(event.target.files ?? []);
+          onChange={async (event) => {
+            const files = await shrinkInputFiles(event.currentTarget);
+            if (!files) return;
             setGalleryPreviews(files.map((file) => URL.createObjectURL(file)));
           }}
         />

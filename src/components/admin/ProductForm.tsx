@@ -119,6 +119,7 @@ export default function ProductForm({
     () => new Set()
   );
   const [imageFiles, setImageFiles] = useState<File[]>([]);
+  const [preparingPhotos, setPreparingPhotos] = useState(false);
   const [libraryImages, setLibraryImages] = useState<string[]>([]);
   const existingImages = useMemo(
     () =>
@@ -169,6 +170,10 @@ export default function ProductForm({
       noValidate
       className="mt-8 space-y-8"
       onSubmit={(event) => {
+        if (preparingPhotos) {
+          event.preventDefault();
+          return;
+        }
         const formData = new FormData(event.currentTarget);
         const errors = validateClientForm(
           formData,
@@ -313,6 +318,8 @@ export default function ProductForm({
           onLibraryImagesChange={setLibraryImages}
           libraryItems={libraryItems}
           files={imageFiles}
+          preparing={preparingPhotos}
+          onPreparingChange={setPreparingPhotos}
           onFilesChange={setImageFiles}
           error={fieldErrors.images}
           required={mode === "create"}
@@ -404,7 +411,7 @@ export default function ProductForm({
       <div className="flex flex-wrap items-center gap-3 border-t border-[#F0F0F0] pt-6">
         <button
           type="submit"
-          disabled={pending}
+          disabled={pending || preparingPhotos}
           className="rounded-xl bg-tarto-red px-5 py-2.5 text-sm font-bold text-white hover:bg-tarto-red/90 disabled:opacity-70"
         >
           {pending

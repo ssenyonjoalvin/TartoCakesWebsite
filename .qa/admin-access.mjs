@@ -45,6 +45,12 @@ function redirectTarget(response) {
 }
 
 let failures = 0;
+const exported = await fetch(new URL('/admin/orders/export', base), { redirect: 'manual' });
+const exportBody = await exported.text();
+if (exported.status !== 401 || secrets.some((value) => exportBody.includes(value))) {
+  failures += 1;
+  console.log(`FAIL export /admin/orders/export status=${exported.status}`);
+}
 for (const route of routes) {
   for (const [kind, headers] of [['page', {}], ['data', { RSC: '1' }]]) {
     let response = await fetch(new URL(route, base), { headers, redirect: 'manual' });

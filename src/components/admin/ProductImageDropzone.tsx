@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import MediaLibraryPicker from "@/components/admin/MediaLibraryPicker";
 import FilePreview from "@/components/FilePreview";
+import { shrinkPhotos } from "@/lib/shrink-photo";
 import type { MediaItem } from "@/lib/media-types";
 
 export const MAX_PRODUCT_IMAGES = 12;
@@ -25,6 +26,9 @@ type Props = {
   onFilesChange: (files: File[]) => void;
   error?: string;
   onError: (message: string | undefined) => void;
+  /** True while photos are being made smaller. The form must wait. */
+  preparing: boolean;
+  onPreparingChange: (preparing: boolean) => void;
   required?: boolean;
 };
 
@@ -66,6 +70,8 @@ export default function ProductImageDropzone({
   onFilesChange,
   error,
   onError,
+  preparing,
+  onPreparingChange,
   required = false,
 }: Props) {
   const inputId = useId();
@@ -84,9 +90,13 @@ export default function ProductImageDropzone({
     MAX_PRODUCT_IMAGES - keptImages.length - libraryImages.length - files.length
   );
 
-  function addFiles(incoming: FileList | File[]) {
-    const list = Array.from(incoming).filter((file) => file.size > 0);
-    if (list.length === 0) return;
+  async function addFiles(incoming: FileList | File[]) {
+    const chosen = Array.from(incoming).filter((file) => file.size > 0);
+    if (chosen.length === 0 || preparing) return;
+
+    onPreparingChange(true);
+    const list = await shrinkPhotos(chosen);
+    onPreparingChange(false);
 
     const invalid = list.find(
       (file) =>
@@ -154,8 +164,8 @@ export default function ProductImageDropzone({
       </p>
       <p className="mt-1 text-xs text-[#888]">
         Drag and drop multiple photos, choose from the media library, or click to
-        browse. Up to {MAX_PRODUCT_IMAGES} images (JPG, PNG, WEBP, GIF · max 5MB
-        each). The first image is the main photo.
+        browse. Up to {MAX_PRODUCT_IMAGES} images (JPG, PNG, WEBP, GIF). Large
+        photos are made smaller automatically. The first image is the main photo.
       </p>
 
       <div className="mt-3">
@@ -253,7 +263,7 @@ export default function ProductImageDropzone({
           event.preventDefault();
           event.stopPropagation();
           setDragging(false);
-          addFiles(event.dataTransfer.files);
+          void addFiles(event.dataTransfer.files);
         }}
         className={`mt-4 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition ${
           error
@@ -273,7 +283,11 @@ export default function ProductImageDropzone({
           <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
         </svg>
         <p className="mt-3 text-sm font-semibold text-[#333]">
-          {dragging ? "Drop images here" : "Drag & drop product photos here"}
+          {preparing
+            ? "Preparing photos..."
+            : dragging
+              ? "Drop images here"
+              : "Drag & drop product photos here"}
         </p>
         <p className="mt-1 text-xs text-[#888]">
           or click to choose files
@@ -297,7 +311,7 @@ export default function ProductImageDropzone({
           aria-invalid={Boolean(error)}
           className="sr-only"
           onChange={(event) => {
-            addFiles(event.target.files ?? []);
+            void addFiles(event.target.files ?? []);
             event.target.value = "";
           }}
         />

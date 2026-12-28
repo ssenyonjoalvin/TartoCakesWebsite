@@ -1,17 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import NotificationRecord, { useNotificationHighlight } from "@/components/admin/NotificationRecord";
-import { TABLE_PAGE_SIZE } from "@/lib/table-pagination";
 import TablePagination from "@/components/admin/TablePagination";
-import { useTablePagination } from "@/components/admin/useTablePagination";
+import { useServerTable } from "@/components/admin/useServerTable";
 import {
   deleteReview,
   updateReviewStatus,
 } from "@/app/admin/(dashboard)/reviews/actions";
 import ConfirmDeleteForm from "@/components/admin/ConfirmDeleteForm";
-import { matchesSearch, useAdminSearch } from "@/components/admin/AdminSearch";
+import type { PageInfo } from "@/lib/admin-table-query";
 import type { ReviewStatus } from "@/generated/prisma/client";
 
 export type ReviewRow = {
@@ -27,9 +25,14 @@ export type ReviewRow = {
   avatarTone: string;
 };
 
+export type ReviewFilter = "all" | ReviewStatus;
+
 type Props = {
   recordId?: string;
   reviews: ReviewRow[];
+  pagination: PageInfo;
+  filter: ReviewFilter;
+  search: string;
   stats: {
     pending: number;
     approved: number;
@@ -74,34 +77,16 @@ function Stars({ value }: { value: number }) {
   );
 }
 
-export default function ReviewManager({ reviews, stats, recordId }: Props) {
+export default function ReviewManager({
+  reviews,
+  pagination,
+  filter,
+  search,
+  stats,
+  recordId,
+}: Props) {
   const highlightedId = useNotificationHighlight(recordId);
-  const [filter, setFilter] = useState<(typeof filters)[number]["id"]>("all");
-  const { query } = useAdminSearch();
-
-  const visible = useMemo(() => {
-    const byStatus =
-      filter === "all"
-        ? reviews
-        : reviews.filter((review) => review.status === filter);
-
-    return byStatus.filter((review) =>
-      matchesSearch(
-        query,
-        review.name,
-        review.email,
-        review.comment,
-        review.cakeName,
-        review.rating
-      )
-    );
-  }, [reviews, filter, query]);
-
-  const recordIndex = visible.findIndex((item) => item.id === recordId);
-  const pagination = useTablePagination(
-    visible, `${filter}:${query}`, TABLE_PAGE_SIZE,
-    recordIndex < 0 ? 1 : Math.floor(recordIndex / TABLE_PAGE_SIZE) + 1
-  );
+  const { pending, setFilter, setPage } = useServerTable(filter, search);
 
   return (
     <div>
@@ -152,7 +137,10 @@ export default function ReviewManager({ reviews, stats, recordId }: Props) {
         })}
       </div>
 
-      <div className="mt-5 overflow-hidden rounded-2xl border border-[#EBEBEB] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.04)]">
+      <div
+        aria-busy={pending}
+        className={`mt-5 overflow-hidden rounded-2xl border border-[#EBEBEB] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.04)] transition-opacity ${pending ? "opacity-60" : ""}`}
+      >
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead>
@@ -168,7 +156,7 @@ export default function ReviewManager({ reviews, stats, recordId }: Props) {
               {pagination.total === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-5 py-12 text-center text-[#888]">
-                    {query.trim()
+                    {search
                       ? "No reviews match this search."
                       : filter === "all"
                       ? "No reviews yet. New customer reviews will show here as Pending until you approve them."
@@ -176,7 +164,7 @@ export default function ReviewManager({ reviews, stats, recordId }: Props) {
                   </td>
                 </tr>
               ) : (
-                pagination.items.map((review) => (
+                reviews.map((review) => (
                   <tr
                     key={review.id}
                     id={`record-${review.id}`}
@@ -268,7 +256,7 @@ export default function ReviewManager({ reviews, stats, recordId }: Props) {
           total={pagination.total}
           from={pagination.from}
           to={pagination.to}
-          onPageChange={pagination.setPage}
+          onPageChange={setPage}
           label="reviews"
         />
       </div>

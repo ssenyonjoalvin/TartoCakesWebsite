@@ -7,6 +7,7 @@ import {
   updateProfilePhoto,
   type PhotoFormState,
 } from "@/app/admin/(dashboard)/profile/actions";
+import { shrinkInputFiles } from "@/lib/shrink-photo";
 import { ConfirmDialog } from "@/components/admin/ConfirmDeleteForm";
 
 type Props = {
@@ -38,8 +39,10 @@ export default function ProfilePhotoForm({ name, avatarUrl }: Props) {
 
   const displaySrc = preview ?? avatarUrl;
 
-  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const files = await shrinkInputFiles(event.currentTarget);
+    if (!files) return;
+    const file = files[0];
     if (!file) {
       setPreview(null);
       return;
@@ -80,7 +83,7 @@ export default function ProfilePhotoForm({ name, avatarUrl }: Props) {
           )}
         </div>
         <p className="mt-4 text-center text-sm text-[#777]">
-          JPG, PNG, WEBP, or GIF. Max 2MB.
+          JPG, PNG, WEBP, or GIF.
         </p>
       </div>
 

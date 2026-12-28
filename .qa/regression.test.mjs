@@ -4,7 +4,7 @@ import { parseEventDate, todayInKampala } from '../src/lib/quote-form.ts';
 import { readdirSync, readFileSync } from 'node:fs';
 import { isLocalDatabase, parseDatabaseUrl } from '../src/lib/db-url.ts';
 import { pageInfo, pageParam } from '../src/lib/admin-table-query.ts';
-import { csvCell } from '../src/lib/orders-csv.ts';
+import { csvCell } from '../src/lib/csv.ts';
 import { fitWithin } from '../src/lib/shrink-photo.ts';
 import { firstAdminPassword } from '../prisma/first-admin.ts';
 import { getAuthSecret } from '../src/lib/auth-secret.ts';

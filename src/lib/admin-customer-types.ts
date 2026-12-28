@@ -1,4 +1,4 @@
-export type CustomerFilter = "all" | "quote" | "newsletter" | "active";
+export type CustomerFilter = "all" | "quote" | "inactive" | "active";
 
 export type CustomerInquiry = {
   id: string;
@@ -16,7 +16,14 @@ export type CustomerRow = {
   email: string;
   phone: string;
   lastInquiry: string;
-  status: "quote" | "newsletter" | "active";
+  status: "quote" | "inactive" | "active";
   avatarTone: string;
+  orderCount: number;
   inquiries: CustomerInquiry[];
+};
+
+export const customerStatusLabels: Record<CustomerRow["status"], string> = {
+  quote: "Quote Requested",
+  inactive: "No active order",
+  active: "Active Order",
 };

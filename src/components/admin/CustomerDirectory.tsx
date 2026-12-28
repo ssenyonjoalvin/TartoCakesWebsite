@@ -1,32 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import TablePagination from "@/components/admin/TablePagination";
-import { useTablePagination } from "@/components/admin/useTablePagination";
-import { matchesSearch, useAdminSearch } from "@/components/admin/AdminSearch";
-
-export type CustomerInquiry = {
-  id: string;
-  code: string;
-  dateLabel: string;
-  occasion: string;
-  cakeName: string | null;
-  statusLabel: string;
-};
-
-export type CustomerRow = {
-  id: string;
-  code: string;
-  name: string;
-  email: string;
-  phone: string;
-  lastInquiry: string;
-  status: "quote" | "newsletter" | "active";
-  avatarTone: string;
-  inquiries: CustomerInquiry[];
-};
+import { useServerTable } from "@/components/admin/useServerTable";
+import type { CustomerFilter, CustomerRow } from "@/lib/admin-customer-types";
+import type { PageInfo } from "@/lib/admin-table-query";
 
 const filters = [
   { id: "all", label: "All Customers" },
@@ -102,43 +82,25 @@ function initials(name: string) {
 
 type Props = {
   customers: CustomerRow[];
+  pagination: PageInfo;
+  filter: CustomerFilter;
+  search: string;
 };
 
-export default function CustomerDirectory({ customers }: Props) {
-  const [filter, setFilter] = useState<(typeof filters)[number]["id"]>("all");
+export default function CustomerDirectory({
+  customers,
+  pagination,
+  filter,
+  search,
+}: Props) {
+  const { pending, setFilter, setPage } = useServerTable(filter, search);
   const [selected, setSelected] = useState<CustomerRow | null>(null);
   const [menu, setMenu] = useState<MenuPlacement | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<HTMLButtonElement | null>(null);
-  const { query } = useAdminSearch();
 
-  const visible = useMemo(() => {
-    const byStatus =
-      filter === "all"
-        ? customers
-        : filter === "quote"
-          ? customers.filter((c) => c.status === "quote")
-          : filter === "newsletter"
-            ? customers.filter((c) => c.status === "newsletter")
-            : customers.filter((c) => c.status === "active");
-
-    return byStatus.filter((customer) =>
-      matchesSearch(
-        query,
-        customer.name,
-        customer.email,
-        customer.phone,
-        customer.code,
-        customer.lastInquiry
-      )
-    );
-  }, [customers, filter, query]);
-
-  const pagination = useTablePagination(visible, `${filter}:${query}`);
   const menuCustomer = menu
-    ? (pagination.items.find((item) => item.id === menu.id) ??
-      customers.find((item) => item.id === menu.id) ??
-      null)
+    ? (customers.find((item) => item.id === menu.id) ?? null)
     : null;
 
   useEffect(() => {
@@ -276,7 +238,10 @@ export default function CustomerDirectory({ customers }: Props) {
         })}
       </div>
 
-      <div className="mt-5 overflow-hidden rounded-2xl border border-[#EBEBEB] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.04)]">
+      <div
+        aria-busy={pending}
+        className={`mt-5 overflow-hidden rounded-2xl border border-[#EBEBEB] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.04)] transition-opacity ${pending ? "opacity-60" : ""}`}
+      >
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead>
@@ -292,13 +257,15 @@ export default function CustomerDirectory({ customers }: Props) {
               {pagination.total === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-5 py-12 text-center text-[#888]">
-                    {query.trim()
+                    {search
                       ? "No customers match this search."
-                      : "No customers in this filter yet."}
+                      : filter === "all"
+                        ? "No customers yet. They will show here after their first quote request."
+                        : "No customers in this filter yet."}
                   </td>
                 </tr>
               ) : (
-                pagination.items.map((customer) => (
+                customers.map((customer) => (
                   <tr
                     key={customer.id}
                     className="border-b border-[#F5F5F5] last:border-0"
@@ -375,7 +342,7 @@ export default function CustomerDirectory({ customers }: Props) {
           to={pagination.to}
           onPageChange={(page) => {
             setMenu(null);
-            pagination.setPage(page);
+            setPage(page);
           }}
           label="customers"
         />

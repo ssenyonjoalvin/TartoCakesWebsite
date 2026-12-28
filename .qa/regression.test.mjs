@@ -241,3 +241,9 @@ test('photos are scaled down to fit and never enlarged', () => {
   assert.deepEqual(fitWithin(3000, 4000), { width: 1200, height: 1600 });
   assert.deepEqual(fitWithin(800, 600), { width: 800, height: 600 });
 });
+
+test('admin screens never show made-up people', () => {
+  for (const file of ['app/admin/(dashboard)/customers/page.tsx', 'lib/admin-customers.ts', 'components/admin/CustomerDirectory.tsx']) {
+    assert.doesNotMatch(readFileSync(new URL('../src/' + file, import.meta.url), 'utf8'), /demo|@email\.com|\(555\)/i, file);
+  }
+});

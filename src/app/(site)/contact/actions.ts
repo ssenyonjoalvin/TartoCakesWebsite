@@ -182,20 +182,32 @@ export async function submitQuoteRequest(
       return { fieldErrors: { referenceImages: error instanceof Error ? error.message : "We could not upload your cake photos. Please try again." } };
     }
 
+    // Two requests can arrive together from the same new email. "Insert unless it
+    // exists" lets both succeed, and never changes a saved customer: anyone can
+    // type any email here. The order keeps the name and phone given this time.
+    // This stays outside the transaction, which might not see a customer that
+    // the other request has only just saved.
+    let knownCustomerId: string | null = null;
+    if (email) {
+      await prisma.customer.createMany({
+        data: [{ name, email, phone }],
+        skipDuplicates: true,
+      });
+      const customer = await prisma.customer.findUniqueOrThrow({
+        where: { email },
+        select: { id: true },
+      });
+      knownCustomerId = customer.id;
+    }
+
     const order = await prisma.$transaction(async (tx) => {
-    const customer = email
-      ? await tx.customer.upsert({
-          where: { email },
-          create: { name, email, phone },
-          // Anyone can type any email here, so never change a saved customer.
-          // The order below keeps the name and phone given this time.
-          update: {},
-        })
-      : await tx.customer.create({ data: { name, phone, email: null } });
+    const customerId =
+      knownCustomerId ??
+      (await tx.customer.create({ data: { name, phone, email: null } })).id;
 
     return tx.cakeOrder.create({
       data: {
-        customerId: customer.id,
+        customerId,
         cakeId,
         cakeName,
         occasionId,

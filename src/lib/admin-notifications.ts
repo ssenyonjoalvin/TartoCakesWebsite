@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { canAccess, type Access } from "@/lib/permissions";
 import { notificationReadPrefix, readNotificationIds } from "@/lib/notification-read-state";
 
 export type AdminNotificationItem = {
@@ -12,6 +13,8 @@ export type AdminNotificationItem = {
 };
 
 export type AdminNotificationSummary = {
+  showInquiries: boolean;
+  showReviews: boolean;
   newInquiries: number;
   pendingReviews: number;
   unreadInquiries: number;
@@ -35,7 +38,13 @@ function timeLabel(date: Date) {
   });
 }
 
-export async function getAdminNotifications(userId: string): Promise<AdminNotificationSummary> {
+/** Notifications name customers, so each kind needs its page's permission. */
+export async function getAdminNotifications(
+  user: Access & { id: string }
+): Promise<AdminNotificationSummary> {
+  const userId = user.id;
+  const showInquiries = canAccess(user, "orders.manage");
+  const showReviews = canAccess(user, "reviews.manage");
   const receipts = await prisma.siteSetting.findMany({
     where: { key: { startsWith: notificationReadPrefix(userId) } },
     select: { key: true },
@@ -45,14 +54,14 @@ export async function getAdminNotifications(userId: string): Promise<AdminNotifi
   const reviewWhere = { status: "PENDING" as const, id: { notIn: readNotificationIds(userId, keys, "review") } };
   const [newInquiries, pendingReviews, unreadInquiries, unreadReviews, recentOrders, recentReviews] =
     await Promise.all([
-      prisma.cakeOrder.count({ where: { status: "NEW" } }),
-      prisma.cakeReview.count({ where: { status: "PENDING" } }),
-      prisma.cakeOrder.count({ where: orderWhere }),
-      prisma.cakeReview.count({ where: reviewWhere }),
+      showInquiries ? prisma.cakeOrder.count({ where: { status: "NEW" } }) : 0,
+      showReviews ? prisma.cakeReview.count({ where: { status: "PENDING" } }) : 0,
+      showInquiries ? prisma.cakeOrder.count({ where: orderWhere }) : 0,
+      showReviews ? prisma.cakeReview.count({ where: reviewWhere }) : 0,
       prisma.cakeOrder.findMany({
         where: orderWhere,
         orderBy: { createdAt: "desc" },
-        take: 5,
+        take: showInquiries ? 5 : 0,
         select: {
           id: true,
           name: true,
@@ -66,7 +75,7 @@ export async function getAdminNotifications(userId: string): Promise<AdminNotifi
       prisma.cakeReview.findMany({
         where: reviewWhere,
         orderBy: { createdAt: "desc" },
-        take: 5,
+        take: showReviews ? 5 : 0,
         select: {
           id: true,
           name: true,
@@ -108,6 +117,8 @@ export async function getAdminNotifications(userId: string): Promise<AdminNotifi
     .slice(0, 6);
 
   return {
+    showInquiries,
+    showReviews,
     newInquiries,
     pendingReviews,
     unreadInquiries,

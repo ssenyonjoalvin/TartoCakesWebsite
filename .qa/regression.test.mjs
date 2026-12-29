@@ -9,6 +9,7 @@ import { fitWithin } from '../src/lib/shrink-photo.ts';
 import { firstAdminPassword } from '../prisma/first-admin.ts';
 import { getAuthSecret } from '../src/lib/auth-secret.ts';
 import { paginateItems } from '../src/lib/table-pagination.ts';
+import { canAccess, EDITOR_PERMISSIONS, landingPage, parsePermissions, permissionsFor } from '../src/lib/permissions.ts';
 import { notificationReadKey, readNotificationIds } from '../src/lib/notification-read-state.ts';
 
 test('notification read receipts isolate users and record types', () => {
@@ -195,6 +196,56 @@ test('every admin page checks the login before doing anything else', () => {
     assert.ok(body.indexOf('await ') === body.indexOf('await requireAdminSession('), `${page} awaits something before the check`);
     assert.doesNotMatch(source, /generateMetadata/, `${page} must not load data in generateMetadata`);
   }
+});
+
+test('every admin page names the access it needs', () => {
+  const root = new URL('../src/app/admin/(dashboard)/', import.meta.url);
+  // The profile is everyone's own, and settings only forwards to another page.
+  const open = ['profile/page.tsx', 'settings/page.tsx'];
+  for (const file of readdirSync(root, { recursive: true }).map((name) => String(name).replaceAll('\\', '/'))) {
+    if (!/(^|\/)page\.tsx$/.test(file) || open.includes(file)) continue;
+    assert.match(readFileSync(new URL(file, root), 'utf8'), /await requireAdminSession\("[\w.]+"\)/, file);
+  }
+});
+
+test('every admin action and export checks access before touching data', () => {
+  const root = new URL('../src/app/admin/(dashboard)/', import.meta.url);
+  // These act on the signed-in person's own account or check access by type.
+  const own = ['updateOwnProfile', 'updateProfilePhoto', 'removeProfilePhoto', 'markNotificationRead'];
+  let actions = 0;
+  for (const file of readdirSync(root, { recursive: true }).map((name) => String(name).replaceAll('\\', '/'))) {
+    if (!file.endsWith('.ts')) continue;
+    const source = readFileSync(new URL(file, root), 'utf8');
+    if (file.endsWith('route.ts')) {
+      assert.match(source, /canAccess\(session, "[\w.]+"\)/, file);
+      continue;
+    }
+    if (!source.startsWith('"use server"')) continue;
+    for (const part of source.split(/^export async function /m).slice(1)) {
+      const name = part.match(/^\w+/)[0];
+      const check = own.includes(name) ? 'await requireActionAccess(' : 'await requireActionAccess("';
+      assert.ok(part.includes(check), `${file} ${name} has no access check`);
+      assert.equal(part.indexOf('await '), part.indexOf(check), `${file} ${name} awaits something before the check`);
+      actions += 1;
+    }
+  }
+  assert.ok(actions >= 25, `expected the admin actions, found ${actions}`);
+});
+
+test('staff only get the access their role lists', () => {
+  const admin = { role: 'ADMIN', permissions: permissionsFor({ role: 'ADMIN' }) };
+  const editor = { role: 'EDITOR', permissions: permissionsFor({ role: 'EDITOR', staffRole: null }) };
+  const cashier = { role: 'EDITOR', permissions: permissionsFor({ role: 'EDITOR', staffRole: { permissions: ['accounting.record'] } }) };
+  assert.ok(canAccess(admin, 'ADMIN') && canAccess(admin, 'accounting.methods'));
+  assert.deepEqual(editor.permissions, EDITOR_PERMISSIONS);
+  assert.ok(!editor.permissions.some((id) => id.startsWith('accounting.')));
+  assert.ok(canAccess(cashier, 'accounting.record'));
+  for (const needed of ['ADMIN', 'orders.manage', 'customers.view', 'accounting.close']) assert.equal(canAccess(cashier, needed), false);
+  // A damaged or empty role gives nothing, rather than falling back to Editor.
+  assert.deepEqual(permissionsFor({ role: 'EDITOR', staffRole: { permissions: null } }), []);
+  assert.deepEqual(parsePermissions(['ADMIN', 'made.up', 'orders.manage']), ['orders.manage']);
+  assert.equal(landingPage(editor), '/admin');
+  assert.equal(landingPage({ role: 'EDITOR', permissions: [] }), '/admin/profile');
 });
 
 test('setup recognises only databases on this computer as local', () => {

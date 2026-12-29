@@ -15,7 +15,7 @@ function initials(name: string) {
 }
 
 export default async function AdminBlogPage() {
-  await requireAdminSession();
+  await requireAdminSession("content.manage");
 
   const rows = await prisma.blogPost.findMany({
     orderBy: { updatedAt: "desc" },

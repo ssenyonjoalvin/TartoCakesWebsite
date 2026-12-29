@@ -20,7 +20,7 @@ function asStringArray(value: unknown): string[] {
 }
 
 export default async function EditProductPage({ params }: Props) {
-  await requireAdminSession();
+  await requireAdminSession("catalog.manage");
 
   const { id } = await params;
 

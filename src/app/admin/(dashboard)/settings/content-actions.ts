@@ -2,8 +2,7 @@
 
 import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
-import { redirect } from "next/navigation";
-import { getAdminSession } from "@/lib/auth";
+import { requireActionAccess } from "@/lib/auth";
 import {
   BUSINESS_FIELDS,
   type BusinessInfo,
@@ -21,14 +20,6 @@ const MAX_FAQ_ITEMS = 40;
 const MAX_QUESTION = 200;
 const MAX_ANSWER = 2000;
 
-// Both roles may edit public copy (unlike the WhatsApp number, which
-// controls where orders go and is admin-only).
-async function requireSession() {
-  const session = await getAdminSession();
-  if (!session) redirect("/admin/login");
-  return session;
-}
-
 function revalidatePublic() {
   updateTag(CACHE_TAGS.settings);
   revalidatePath("/", "layout");
@@ -38,7 +29,7 @@ export async function updateBusinessInfo(
   _prev: ContentFormState,
   formData: FormData
 ): Promise<ContentFormState> {
-  await requireSession();
+  await requireActionAccess("business.manage");
 
   const info = {} as BusinessInfo;
   for (const field of BUSINESS_FIELDS) {
@@ -70,7 +61,7 @@ export async function saveFaqItems(
   _prev: ContentFormState,
   formData: FormData
 ): Promise<ContentFormState> {
-  await requireSession();
+  await requireActionAccess("content.manage");
 
   let parsed: unknown;
   try {

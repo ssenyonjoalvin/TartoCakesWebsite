@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useActionState, useMemo, useState } from "react";
+import AdminDialog from "@/components/admin/AdminDialog";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import TablePagination from "@/components/admin/TablePagination";
 import { useTablePagination } from "@/components/admin/useTablePagination";
@@ -120,76 +121,6 @@ function CatalogFormFields({
   );
 }
 
-function CatalogDialog({
-  open,
-  title,
-  description,
-  onClose,
-  children,
-}: {
-  open: boolean;
-  title: string;
-  description: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  const titleId = useId();
-  const closeRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeRef.current?.focus();
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = previous;
-    };
-  }, [open, onClose]);
-
-  if (!open) return null;
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        aria-label="Close dialog"
-        className="absolute inset-0 bg-black/40"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#EBEBEB] bg-white p-6 shadow-[0_20px_60px_rgba(0,0,0,0.18)]"
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 id={titleId} className="text-xl font-bold text-[#2B2B2B]">
-              {title}
-            </h2>
-            <p className="mt-1 text-sm text-[#777]">{description}</p>
-          </div>
-          <button
-            ref={closeRef}
-            type="button"
-            onClick={onClose}
-            className="rounded-lg px-2 py-1 text-lg leading-none text-[#888] hover:bg-[#F5F5F5] hover:text-tarto-ink"
-            aria-label="Close"
-          >
-            ×
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 export default function CatalogManager({
   kind,
   title,
@@ -244,7 +175,7 @@ export default function CatalogManager({
         }
       />
 
-      <CatalogDialog
+      <AdminDialog
         open={adding}
         title={`Add ${singular}`}
         description={`Create a new ${singular} for products and quotes.`}
@@ -278,9 +209,9 @@ export default function CatalogManager({
             </button>
           </div>
         </form>
-      </CatalogDialog>
+      </AdminDialog>
 
-      <CatalogDialog
+      <AdminDialog
         open={Boolean(editing)}
         title={`Edit ${singular}`}
         description={`Update this ${singular}.`}
@@ -321,7 +252,7 @@ export default function CatalogManager({
             </div>
           </form>
         ) : null}
-      </CatalogDialog>
+      </AdminDialog>
 
       <div className="mt-6 overflow-hidden rounded-2xl border border-[#EBEBEB] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.04)]">
         <div className="overflow-x-auto">

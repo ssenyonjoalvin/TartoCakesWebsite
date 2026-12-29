@@ -3,6 +3,7 @@
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import AddUserDialog from "@/components/admin/AddUserDialog";
 import TablePagination from "@/components/admin/TablePagination";
+import type { StaffRoleOption } from "@/components/admin/AdminUserForm";
 import UserRowActions from "@/components/admin/UserRowActions";
 import { useTablePagination } from "@/components/admin/useTablePagination";
 import { matchesSearch, useAdminSearch } from "@/components/admin/AdminSearch";
@@ -11,21 +12,24 @@ export type AdminUserRow = {
   id: string;
   name: string;
   email: string;
-  role: "ADMIN" | "EDITOR";
+  /** "ADMIN", "EDITOR" or the id of a role made by an admin. */
+  roleChoice: string;
+  roleLabel: string;
   active: boolean;
   lastLoginLabel: string;
   postCount: number;
 };
 
 type Props = {
+  staffRoles: StaffRoleOption[];
   users: AdminUserRow[];
   currentUserId: string;
 };
 
-export default function AdminUsersTable({ users, currentUserId }: Props) {
+export default function AdminUsersTable({ users, staffRoles, currentUserId }: Props) {
   const { query } = useAdminSearch();
   const visible = users.filter((user) =>
-    matchesSearch(query, user.name, user.email, user.role)
+    matchesSearch(query, user.name, user.email, user.roleLabel)
   );
   const pagination = useTablePagination(visible, query);
 
@@ -34,7 +38,7 @@ export default function AdminUsersTable({ users, currentUserId }: Props) {
       <AdminPageHeader
         title="User Management"
         description="Track who can sign in to admin, and who authored each blog post."
-        actions={<AddUserDialog />}
+        actions={<AddUserDialog staffRoles={staffRoles} />}
       />
 
       <div className="mt-6 overflow-hidden rounded-2xl border border-[#EBEBEB] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.04)]">
@@ -76,7 +80,7 @@ export default function AdminUsersTable({ users, currentUserId }: Props) {
                   </td>
                   <td className="px-5 py-4 text-[#555]">{user.email}</td>
                   <td className="px-5 py-4 text-[#555]">
-                    {user.role === "ADMIN" ? "Admin" : "Editor"}
+                    {user.roleLabel}
                   </td>
                   <td className="px-5 py-4">
                     <span
@@ -97,9 +101,10 @@ export default function AdminUsersTable({ users, currentUserId }: Props) {
                         id: user.id,
                         name: user.name,
                         email: user.email,
-                        role: user.role,
+                        roleChoice: user.roleChoice,
                         active: user.active,
                       }}
+                      staffRoles={staffRoles}
                       canRemove={user.id !== currentUserId}
                     />
                   </td>

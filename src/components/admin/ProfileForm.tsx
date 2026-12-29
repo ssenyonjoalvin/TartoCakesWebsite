@@ -5,13 +5,11 @@ import {
   updateOwnProfile,
   type ProfileFormState,
 } from "@/app/admin/(dashboard)/profile/actions";
-import type { AdminRole } from "@/generated/prisma/client";
 
 type Props = {
   user: {
     name: string;
     email: string;
-    role: AdminRole;
   };
 };
 

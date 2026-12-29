@@ -6,7 +6,7 @@ type Props = {
 };
 
 export default async function EditAdminUserPage({ params }: Props) {
-  await requireAdminSession();
+  await requireAdminSession("ADMIN");
 
   await params;
   redirect("/admin/users");

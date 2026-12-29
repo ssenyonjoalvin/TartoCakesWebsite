@@ -4,7 +4,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getAdminSession } from "@/lib/auth";
+import { requireActionAccess } from "@/lib/auth";
 import {
   filesFromFormData,
   saveProductImages,
@@ -30,12 +30,6 @@ export type ProductFormState = {
 const NAME_MAX = 120;
 const DESCRIPTION_MAX = 2000;
 const PRICE_MAX = 100_000_000;
-
-async function requireSession() {
-  const session = await getAdminSession();
-  if (!session) redirect("/admin/login");
-  return session;
-}
 
 function slugify(value: string) {
   return value
@@ -206,7 +200,7 @@ export async function createProduct(
   _prev: ProductFormState,
   formData: FormData
 ): Promise<ProductFormState> {
-  await requireSession();
+  await requireActionAccess("catalog.manage");
 
   const parsed = validateProductFields(formData);
   const imageResult = await resolveImages(formData, true);
@@ -299,7 +293,7 @@ export async function updateProduct(
   _prev: ProductFormState,
   formData: FormData
 ): Promise<ProductFormState> {
-  await requireSession();
+  await requireActionAccess("catalog.manage");
 
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return { error: "Product not found." };
@@ -393,7 +387,7 @@ export async function updateProduct(
 }
 
 export async function deleteProduct(formData: FormData) {
-  await requireSession();
+  await requireActionAccess("catalog.manage");
   const id = String(formData.get("id") ?? "");
   if (!id) return;
   const existing = await prisma.cake.findUnique({
@@ -406,7 +400,7 @@ export async function deleteProduct(formData: FormData) {
 }
 
 export async function toggleProductPublished(formData: FormData) {
-  await requireSession();
+  await requireActionAccess("catalog.manage");
   const id = String(formData.get("id") ?? "");
   const published = formData.get("published") === "true";
   if (!id) return;

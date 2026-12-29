@@ -7,7 +7,7 @@ import { requireAdminSession } from "@/lib/auth";
 export const metadata: Metadata = { title: "FAQ" };
 
 export default async function FaqSettingsPage() {
-  await requireAdminSession();
+  await requireAdminSession("content.manage");
 
   const { faq } = await getSiteSettings();
 

@@ -71,7 +71,7 @@ export default async function AdminReviewsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireAdminSession();
+  await requireAdminSession("reviews.manage");
 
   const params = await searchParams;
   const recordId = textParam(params, "record") || undefined;

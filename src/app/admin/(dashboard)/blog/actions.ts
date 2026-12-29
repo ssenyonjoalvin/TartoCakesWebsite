@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getAdminSession } from "@/lib/auth";
+import { requireActionAccess } from "@/lib/auth";
 import { filesFromFormData, saveBlogImages } from "@/lib/blog-images";
 import { parseMediaUrls } from "@/lib/media";
 import type { BlogStatus } from "@/generated/prisma/client";
@@ -16,12 +16,6 @@ export type BlogSectionInput = {
   heading: string;
   body: string;
 };
-
-async function requireSession() {
-  const session = await getAdminSession();
-  if (!session) redirect("/admin/login");
-  return session;
-}
 
 function slugify(value: string) {
   return value
@@ -101,7 +95,7 @@ export async function createBlogPost(
   _prev: BlogFormState,
   formData: FormData
 ): Promise<BlogFormState> {
-  const session = await requireSession();
+  const session = await requireActionAccess("content.manage");
 
   const title = String(formData.get("title") ?? "").trim();
   const excerpt = String(formData.get("excerpt") ?? "").trim();
@@ -178,7 +172,7 @@ export async function updateBlogPost(
   _prev: BlogFormState,
   formData: FormData
 ): Promise<BlogFormState> {
-  await requireSession();
+  await requireActionAccess("content.manage");
 
   const id = String(formData.get("id") ?? "").trim();
   const title = String(formData.get("title") ?? "").trim();
@@ -255,7 +249,7 @@ export async function updateBlogPost(
 }
 
 export async function deleteBlogPost(formData: FormData) {
-  await requireSession();
+  await requireActionAccess("content.manage");
   const id = String(formData.get("id") ?? "");
   if (!id) return;
   await prisma.blogPost.delete({ where: { id } });
@@ -264,7 +258,7 @@ export async function deleteBlogPost(formData: FormData) {
 }
 
 export async function toggleBlogStatus(formData: FormData) {
-  await requireSession();
+  await requireActionAccess("content.manage");
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 

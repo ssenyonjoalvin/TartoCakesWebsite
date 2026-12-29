@@ -6,7 +6,7 @@ import { requireAdminSession } from "@/lib/auth";
 export const metadata: Metadata = { title: "Occasions" };
 
 export default async function OccasionSettingsPage() {
-  await requireAdminSession();
+  await requireAdminSession("catalog.manage");
 
   let items: Awaited<ReturnType<typeof listCatalog>> = [];
   try {

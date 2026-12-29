@@ -9,7 +9,7 @@ import { requireAdminSession } from "@/lib/auth";
 export const metadata: Metadata = { title: "Create Blog Post" };
 
 export default async function NewBlogPostPage() {
-  await requireAdminSession();
+  await requireAdminSession("content.manage");
 
   const [occasions, libraryItems] = await Promise.all([
     prisma.occasion.findMany({

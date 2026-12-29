@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireAdminSession } from "@/lib/auth";
+import { roleLabel } from "@/lib/permissions";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import ProfileAvatar from "@/components/admin/ProfileAvatar";
 import ProfileForm from "@/components/admin/ProfileForm";
@@ -25,7 +26,10 @@ export default async function AdminProfilePage() {
 
   const user = await prisma.adminUser.findUnique({
     where: { id: session.id },
-    include: { _count: { select: { blogPosts: true } } },
+    include: {
+      staffRole: { select: { name: true } },
+      _count: { select: { blogPosts: true } },
+    },
   });
   if (!user) redirect("/admin/login");
 
@@ -49,7 +53,7 @@ export default async function AdminProfilePage() {
                   : "bg-[#EBEBEB] text-[#555]"
               }`}
             >
-              {user.role === "ADMIN" ? "Admin" : "Editor"}
+              {roleLabel(user)}
             </span>
           </div>
 
@@ -100,7 +104,6 @@ export default async function AdminProfilePage() {
               user={{
                 name: user.name,
                 email: user.email,
-                role: user.role,
               }}
             />
           </div>

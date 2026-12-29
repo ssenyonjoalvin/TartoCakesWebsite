@@ -9,7 +9,7 @@ import { requireAdminSession } from "@/lib/auth";
 export const metadata: Metadata = { title: "Add Cake" };
 
 export default async function NewProductPage() {
-  await requireAdminSession();
+  await requireAdminSession("catalog.manage");
 
   const [occasions, flavors, sizes, libraryItems] = await Promise.all([
     prisma.occasion.findMany({

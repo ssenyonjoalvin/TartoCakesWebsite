@@ -2,8 +2,7 @@
 
 import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
-import { redirect } from "next/navigation";
-import { getAdminSession } from "@/lib/auth";
+import { requireActionAccess } from "@/lib/auth";
 import { saveSiteSetting } from "@/lib/site-settings";
 import { normalizeWhatsAppNumber } from "@/lib/whatsapp";
 
@@ -17,13 +16,9 @@ export async function updateWhatsAppSettings(
   _prev: WhatsAppSettingsState,
   formData: FormData
 ): Promise<WhatsAppSettingsState> {
-  const session = await getAdminSession();
-  if (!session) redirect("/admin/login");
-  // Admins only: this number receives customer orders, so an editor
-  // account must not be able to redirect them.
-  if (session.role !== "ADMIN") {
-    return { error: "Only admins can change the WhatsApp number." };
-  }
+  // Admins only: this number receives customer orders, so nobody else may
+  // redirect them.
+  await requireActionAccess("ADMIN");
 
   const raw = String(formData.get("whatsappNumber") ?? "").trim();
   let number = "";

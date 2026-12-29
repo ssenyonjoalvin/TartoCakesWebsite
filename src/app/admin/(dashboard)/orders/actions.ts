@@ -1,9 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getAdminSession } from "@/lib/auth";
+import { requireActionAccess } from "@/lib/auth";
 import type { OrderStatus } from "@/generated/prisma/client";
 
 const allowed: OrderStatus[] = [
@@ -16,8 +15,7 @@ const allowed: OrderStatus[] = [
 ];
 
 export async function updateOrderStatus(formData: FormData) {
-  const session = await getAdminSession();
-  if (!session) redirect("/admin/login");
+  await requireActionAccess("orders.manage");
 
   const id = String(formData.get("id") ?? "").trim();
   const status = String(formData.get("status") ?? "").trim() as OrderStatus;

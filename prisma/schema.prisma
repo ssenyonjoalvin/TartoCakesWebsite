@@ -195,6 +195,9 @@ model AdminUser {
   passwordHash String
   avatarUrl    String?
   role         AdminRole      @default(EDITOR)
+  // Restrict: clearing this would silently turn the person into an Editor.
+  staffRole    StaffRole?     @relation(fields: [staffRoleId], references: [id], onDelete: Restrict)
+  staffRoleId  String?
   active       Boolean        @default(true)
   lastLoginAt  DateTime?
   createdAt    DateTime       @default(now())
@@ -204,6 +207,19 @@ model AdminUser {
 
   @@index([role])
   @@index([active])
+  @@index([staffRoleId])
+}
+
+/// A job made by an admin. Permission names are listed in src/lib/permissions.ts.
+model StaffRole {
+  id          String      @id @default(cuid())
+  name        String      @unique
+  permissions Json
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  users       AdminUser[]
+
+  @@map("staff_roles")
 }
 
 model AdminSession {

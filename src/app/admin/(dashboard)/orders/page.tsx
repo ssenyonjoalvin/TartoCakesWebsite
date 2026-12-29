@@ -30,7 +30,7 @@ export default async function AdminOrdersPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireAdminSession();
+  await requireAdminSession("orders.manage");
 
   const params = await searchParams;
   const recordId = textParam(params, "record") || undefined;

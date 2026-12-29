@@ -36,7 +36,7 @@ function asSections(value: unknown): BlogSectionInput[] {
 }
 
 export default async function EditBlogPostPage({ params }: Props) {
-  await requireAdminSession();
+  await requireAdminSession("content.manage");
 
   const { id } = await params;
 

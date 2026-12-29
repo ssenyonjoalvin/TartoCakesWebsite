@@ -1,25 +1,25 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import AdminUserForm from "@/components/admin/AdminUserForm";
+import AdminUserForm, { type StaffRoleOption } from "@/components/admin/AdminUserForm";
 import ConfirmDeleteForm from "@/components/admin/ConfirmDeleteForm";
 import { deleteAdminUser } from "@/app/admin/(dashboard)/users/actions";
-import type { AdminRole } from "@/generated/prisma/client";
 
 type UserData = {
   id: string;
   name: string;
   email: string;
-  role: AdminRole;
+  roleChoice: string;
   active: boolean;
 };
 
 type Props = {
   user: UserData;
+  staffRoles: StaffRoleOption[];
   canRemove: boolean;
 };
 
-export default function UserRowActions({ user, canRemove }: Props) {
+export default function UserRowActions({ user, staffRoles, canRemove }: Props) {
   const [open, setOpen] = useState(false);
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -125,6 +125,7 @@ export default function UserRowActions({ user, canRemove }: Props) {
             <AdminUserForm
               key={user.id}
               user={user}
+              staffRoles={staffRoles}
               embedded
               onCancel={() => setOpen(false)}
             />

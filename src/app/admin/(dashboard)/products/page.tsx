@@ -12,7 +12,7 @@ function asStringArray(value: unknown): string[] {
 }
 
 export default async function AdminProductsPage() {
-  await requireAdminSession();
+  await requireAdminSession("catalog.manage");
 
   const [cakes, occasions, flavors, sizes] = await Promise.all([
     prisma.cake.findMany({

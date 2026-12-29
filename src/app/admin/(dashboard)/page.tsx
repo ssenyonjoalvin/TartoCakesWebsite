@@ -15,7 +15,7 @@ type Props = {
 };
 
 export default async function AdminDashboardPage({ searchParams }: Props) {
-  const session = await requireAdminSession();
+  const session = await requireAdminSession("dashboard.view");
 
   const params = await searchParams;
   const period = parseDashboardPeriod(params.period);

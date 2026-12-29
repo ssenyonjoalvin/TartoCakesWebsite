@@ -3,38 +3,41 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { destroyUserSessions, getAdminSession } from "@/lib/auth";
+import { destroyUserSessions, requireActionAccess } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
-import type { AdminRole } from "@/generated/prisma/client";
 
 export type UserFormState = {
   error?: string;
 };
 
-async function requireAdminManager() {
-  const session = await getAdminSession();
-  if (!session) redirect("/admin/login");
-  if (session.role !== "ADMIN") {
-    return { error: "Only admins can manage users." } as const;
+/** The form sends "ADMIN", "EDITOR" or the id of a role made by an admin. */
+async function parseRole(value: FormDataEntryValue | null) {
+  const choice = String(value ?? "");
+  if (choice === "ADMIN" || choice === "EDITOR") {
+    return { role: choice, staffRoleId: null } as const;
   }
-  return { session };
+  const staffRole = await prisma.staffRole.findUnique({
+    where: { id: choice },
+    select: { id: true },
+  });
+  return staffRole
+    ? ({ role: "EDITOR", staffRoleId: staffRole.id } as const)
+    : null;
 }
 
-function parseRole(value: FormDataEntryValue | null): AdminRole {
-  return value === "ADMIN" ? "ADMIN" : "EDITOR";
-}
+const UNKNOWN_ROLE = "That role no longer exists. Choose another one.";
 
 export async function createAdminUser(
   _prev: UserFormState,
   formData: FormData
 ): Promise<UserFormState> {
-  const access = await requireAdminManager();
-  if ("error" in access) return { error: access.error };
+  await requireActionAccess("ADMIN");
 
   const name = String(formData.get("name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
-  const role = parseRole(formData.get("role"));
+  const access = await parseRole(formData.get("role"));
+  if (!access) return { error: UNKNOWN_ROLE };
 
   if (!name || !email || !password) {
     return { error: "Name, email, and password are required." };
@@ -51,7 +54,7 @@ export async function createAdminUser(
       name,
       email,
       passwordHash: hashPassword(password),
-      role,
+      ...access,
       active: true,
     },
   });
@@ -64,14 +67,14 @@ export async function updateAdminUser(
   _prev: UserFormState,
   formData: FormData
 ): Promise<UserFormState> {
-  const access = await requireAdminManager();
-  if ("error" in access) return { error: access.error };
+  const session = await requireActionAccess("ADMIN");
 
   const id = String(formData.get("id") ?? "");
   const name = String(formData.get("name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
-  const role = parseRole(formData.get("role"));
+  const access = await parseRole(formData.get("role"));
+  if (!access) return { error: UNKNOWN_ROLE };
   const active = formData.get("active") === "on";
 
   if (!id || !name || !email) {
@@ -84,10 +87,10 @@ export async function updateAdminUser(
   const current = await prisma.adminUser.findUnique({ where: { id } });
   if (!current) return { error: "User not found." };
 
-  if (id === access.session.id && !active) {
+  if (id === session.id && !active) {
     return { error: "You cannot deactivate your own account." };
   }
-  if (id === access.session.id && role !== "ADMIN") {
+  if (id === session.id && access.role !== "ADMIN") {
     return { error: "You cannot remove your own admin role." };
   }
 
@@ -96,7 +99,7 @@ export async function updateAdminUser(
   });
   if (emailTaken) return { error: "That email is already in use." };
 
-  if (current.role === "ADMIN" && role !== "ADMIN") {
+  if (current.role === "ADMIN" && access.role !== "ADMIN") {
     const otherAdmins = await prisma.adminUser.count({
       where: { role: "ADMIN", active: true, NOT: { id } },
     });
@@ -110,13 +113,13 @@ export async function updateAdminUser(
     data: {
       name,
       email,
-      role,
+      ...access,
       active,
       ...(password ? { passwordHash: hashPassword(password) } : {}),
     },
   });
 
-  if (!active || (password && id !== access.session.id)) {
+  if (!active || (password && id !== session.id)) {
     await destroyUserSessions(id);
   }
 
@@ -125,11 +128,10 @@ export async function updateAdminUser(
 }
 
 export async function deleteAdminUser(formData: FormData) {
-  const access = await requireAdminManager();
-  if ("error" in access) return;
+  const session = await requireActionAccess("ADMIN");
 
   const id = String(formData.get("id") ?? "");
-  if (!id || id === access.session.id) return;
+  if (!id || id === session.id) return;
 
   const user = await prisma.adminUser.findUnique({ where: { id } });
   if (!user) return;

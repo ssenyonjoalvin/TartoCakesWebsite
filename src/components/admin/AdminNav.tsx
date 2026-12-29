@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useId, useState, type ReactNode } from "react";
-import type { AdminRole } from "@/generated/prisma/client";
+import { canAccess, type Access, type Permission } from "@/lib/permissions";
 
 type NavItem = {
   href: string;
   label: string;
-  adminOnly?: boolean;
+  /** Without this, everyone who is signed in sees the link. */
+  needs?: "ADMIN" | Permission;
   badge?: "inquiries" | "reviews";
   icon: ReactNode;
 };
@@ -86,36 +87,37 @@ type NavGroup = {
 };
 
 const dailyItems: NavItem[] = [
-  { href: "/admin", label: "Dashboard", icon: icons.dashboard },
-  { href: "/admin/orders", label: "Orders & Inquiries", badge: "inquiries", icon: icons.orders },
-  { href: "/admin/customers", label: "Customers", icon: icons.customers },
-  { href: "/admin/reviews", label: "Cake Reviews", badge: "reviews", icon: icons.reviews },
+  { href: "/admin", needs: "dashboard.view", label: "Dashboard", icon: icons.dashboard },
+  { href: "/admin/orders", needs: "orders.manage", label: "Orders & Inquiries", badge: "inquiries", icon: icons.orders },
+  { href: "/admin/customers", needs: "customers.view", label: "Customers", icon: icons.customers },
+  { href: "/admin/reviews", needs: "reviews.manage", label: "Cake Reviews", badge: "reviews", icon: icons.reviews },
 ];
 
 const groups: NavGroup[] = [
   {
     id: "catalog", label: "Cake Catalog", icon: icons.products,
     items: [
-      { href: "/admin/products", label: "Cakes", icon: icons.products },
-      { href: "/admin/settings/flavors", label: "Flavors", icon: icons.settings },
-      { href: "/admin/settings/sizes", label: "Sizes", icon: icons.settings },
-      { href: "/admin/settings/occasions", label: "Occasions", icon: icons.settings },
+      { href: "/admin/products", needs: "catalog.manage", label: "Cakes", icon: icons.products },
+      { href: "/admin/settings/flavors", needs: "catalog.manage", label: "Flavors", icon: icons.settings },
+      { href: "/admin/settings/sizes", needs: "catalog.manage", label: "Sizes", icon: icons.settings },
+      { href: "/admin/settings/occasions", needs: "catalog.manage", label: "Occasions", icon: icons.settings },
     ],
   },
   {
     id: "content", label: "Website Content", icon: icons.blog,
     items: [
-      { href: "/admin/blog", label: "Blog Posts", icon: icons.blog },
-      { href: "/admin/media", label: "Media Library", icon: icons.media },
-      { href: "/admin/settings/faq", label: "FAQs", icon: icons.settings },
+      { href: "/admin/blog", needs: "content.manage", label: "Blog Posts", icon: icons.blog },
+      { href: "/admin/media", needs: "content.manage", label: "Media Library", icon: icons.media },
+      { href: "/admin/settings/faq", needs: "content.manage", label: "FAQs", icon: icons.settings },
     ],
   },
   {
     id: "settings", label: "Settings", icon: icons.settings,
     items: [
-      { href: "/admin/settings/business", label: "Business & Delivery", icon: icons.settings },
-      { href: "/admin/settings/whatsapp", label: "WhatsApp Ordering", adminOnly: true, icon: icons.settings },
-      { href: "/admin/users", label: "Staff Accounts", adminOnly: true, icon: icons.users },
+      { href: "/admin/settings/business", needs: "business.manage", label: "Business & Delivery", icon: icons.settings },
+      { href: "/admin/settings/whatsapp", label: "WhatsApp Ordering", needs: "ADMIN", icon: icons.settings },
+      { href: "/admin/users", label: "Staff Accounts", needs: "ADMIN", icon: icons.users },
+      { href: "/admin/settings/roles", label: "Staff Roles", needs: "ADMIN", icon: icons.users },
       { href: "/admin/profile", label: "My Profile", icon: icons.customers },
     ],
   },
@@ -132,14 +134,16 @@ function navClass(active: boolean) {
 }
 
 export default function AdminNav({
-  role, newInquiries = 0, pendingReviews = 0, onNavigate,
+  access, newInquiries = 0, pendingReviews = 0, onNavigate,
 }: {
-  role: AdminRole;
+  access: Access;
   newInquiries?: number;
   pendingReviews?: number;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
+  const visible = (item: NavItem) => !item.needs || canAccess(access, item.needs);
+  const daily = dailyItems.filter(visible);
   const navId = useId();
   const [expanded, setExpanded] = useState<{ pathname: string; groups: Record<string, boolean> }>({ pathname, groups: {} });
   // On navigation, reveal the current page without requiring another click.
@@ -166,11 +170,16 @@ export default function AdminNav({
 
   return (
     <nav aria-label="Admin navigation" className="flex flex-1 flex-col px-3 py-4">
-      <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-[#777]">Daily Work</p>
-      <div className="space-y-1">{dailyItems.map((item) => renderLink(item))}</div>
+      {daily.length > 0 ? (
+        <>
+          <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-[#777]">Daily Work</p>
+          <div className="space-y-1">{daily.map((item) => renderLink(item))}</div>
+        </>
+      ) : null}
       <div className="mt-5 space-y-1 border-t border-[#EAEAEA] pt-4">
         {groups.map((group) => {
-          const items = group.items.filter((item) => !item.adminOnly || role === "ADMIN");
+          const items = group.items.filter(visible);
+          if (items.length === 0) return null;
           const active = items.some((item) => isActive(pathname, item.href));
           const open = overrides[group.id] ?? active;
           const panelId = `${navId}-${group.id}`;

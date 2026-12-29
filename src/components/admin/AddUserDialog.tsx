@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import AdminUserForm from "@/components/admin/AdminUserForm";
+import AdminUserForm, { type StaffRoleOption } from "@/components/admin/AdminUserForm";
 
-export default function AddUserDialog() {
+export default function AddUserDialog({ staffRoles }: { staffRoles: StaffRoleOption[] }) {
   const [open, setOpen] = useState(false);
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -56,7 +56,7 @@ export default function AddUserDialog() {
                   Add user
                 </h2>
                 <p className="mt-1 text-sm text-[#777]">
-                  Editors can post blogs. Admins can also manage users.
+                  The role decides what they can see and do. Set up roles under Staff Roles.
                 </p>
               </div>
               <button
@@ -71,6 +71,7 @@ export default function AddUserDialog() {
             </div>
 
             <AdminUserForm
+              staffRoles={staffRoles}
               embedded
               onCancel={() => setOpen(false)}
             />

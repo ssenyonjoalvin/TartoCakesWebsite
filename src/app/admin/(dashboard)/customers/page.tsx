@@ -16,7 +16,7 @@ export default async function AdminCustomersPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireAdminSession();
+  await requireAdminSession("customers.view");
 
   const params = await searchParams;
   const filter = parseCustomerFilter(textParam(params, "status"));

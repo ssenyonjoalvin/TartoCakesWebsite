@@ -100,14 +100,18 @@ On phones, use the menu button in the top bar to open navigation.
 | `/admin/profile` | Own name, email, password, and photo |
 | `/admin/settings/flavors` | Cake flavours used on products and the quote form |
 | `/admin/settings/sizes` | Cake sizes (optional servings) |
+| `/admin/settings/roles` | Staff roles and what each can do (admins only) |
 | `/admin/settings/occasions` | Occasions used in the gallery and quote form |
 
 ### Roles
 
 | Role | Access |
 | --- | --- |
-| **Admin** | Everything, including User Management |
-| **Editor** | Everything except User Management |
+| **Admin** | Everything |
+| **Editor** | Orders, customers, reviews, cakes, website content and business details. No accounting |
+| **Your own roles** | Whatever an admin ticks under **Settings → Staff Roles**. A Cashier role is included |
+
+Only admins can manage staff accounts, roles and the WhatsApp number.
 
 Sessions last 1 day, or 30 days if **Remember me** is checked. There is no customer login.
 

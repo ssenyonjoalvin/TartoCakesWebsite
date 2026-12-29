@@ -4,7 +4,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getAdminSession } from "@/lib/auth";
+import { requireActionAccess } from "@/lib/auth";
 
 export type CatalogKind = "flavors" | "sizes" | "occasions";
 
@@ -26,14 +26,8 @@ function slugify(value: string) {
     .replace(/^-|-$/g, "");
 }
 
-async function requireSession() {
-  const session = await getAdminSession();
-  if (!session) redirect("/admin/login");
-  return session;
-}
-
 export async function listCatalog(kind: CatalogKind) {
-  await requireSession();
+  await requireActionAccess("catalog.manage");
   if (kind === "flavors") {
     return prisma.cakeFlavor.findMany({ orderBy: { name: "asc" } });
   }
@@ -48,7 +42,7 @@ export async function createCatalogItem(
   _prev: CatalogFormState,
   formData: FormData
 ): Promise<CatalogFormState> {
-  await requireSession();
+  await requireActionAccess("catalog.manage");
 
   const name = String(formData.get("name") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim() || null;
@@ -96,7 +90,7 @@ export async function updateCatalogItem(
   _prev: CatalogFormState,
   formData: FormData
 ): Promise<CatalogFormState> {
-  await requireSession();
+  await requireActionAccess("catalog.manage");
 
   const id = String(formData.get("id") ?? "");
   const name = String(formData.get("name") ?? "").trim();
@@ -145,7 +139,7 @@ export async function updateCatalogItem(
 }
 
 export async function deleteCatalogItem(kind: CatalogKind, formData: FormData) {
-  await requireSession();
+  await requireActionAccess("catalog.manage");
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 
@@ -159,7 +153,7 @@ export async function deleteCatalogItem(kind: CatalogKind, formData: FormData) {
 }
 
 export async function toggleCatalogItem(kind: CatalogKind, formData: FormData) {
-  await requireSession();
+  await requireActionAccess("catalog.manage");
   const id = String(formData.get("id") ?? "");
   const active = formData.get("active") === "true";
   if (!id) return;

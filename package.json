@@ -12,6 +12,7 @@
     "lint": "eslint",
     "test": "node --import tsx --test .qa/regression.test.mjs",
     "test:admin-access": "tsx .qa/admin-access.mjs",
+    "test:role-access": "tsx .qa/role-access.mjs",
     "postinstall": "prisma generate",
     "setup": "tsx prisma/setup.ts",
     "db:setup": "tsx prisma/setup.ts",

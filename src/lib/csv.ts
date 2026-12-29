@@ -3,11 +3,11 @@ import { todayInKampala } from "@/lib/quote-form";
 /**
  * Customers type most exported values. A spreadsheet runs a cell that starts
  * with = + - or @ as a formula, so those get a leading apostrophe. Phone
- * numbers such as +256 700 000 000 are left alone.
+ * numbers such as +256 700 000 000 and plain amounts such as -5000 are left alone.
  */
 export function csvCell(value: string) {
   const text = value.replace(/\s+/g, " ").trim();
-  const risky = /^[=+\-@]/.test(text) && !/^\+[\d\s()-]+$/.test(text);
+  const risky = /^[=+\-@]/.test(text) && !/^(\+[\d\s()-]+|-\d+)$/.test(text);
   return `"${(risky ? `'${text}` : text).replace(/"/g, '""')}"`;
 }
 

@@ -93,6 +93,9 @@ On phones, use the menu button in the top bar to open navigation.
 | `/admin/users` | Staff accounts (admins only) |
 | `/admin/blog` | Create and publish blog posts |
 | `/admin/products` | Create and edit cakes, photos, prices, and catalog options |
+| `/admin/accounting` | Daily Cash — open the day, record sales and expenses, count and close |
+| `/admin/accounting/history` | Past days, shortages and CSV export |
+| `/admin/settings/payment-methods` | How customers pay, and which money counts as cash at hand |
 | `/admin/orders` | Incoming quotes — contact details, inscription, comments, photos, status |
 | `/admin/reviews` | Approve, hide, or delete customer reviews |
 | `/admin/media` | Shared photo library for products, blog, and the site |
@@ -125,6 +128,17 @@ From the order dialog, staff can:
 - **Mark fulfilled** (completed)
 
 The dialog shows customer contact info, cake details, inscription, team comments, and reference photos.
+
+### Daily accounting
+
+Total sales = opening cash + today's sales. Cash at hand = total sales − expenses − money the cashier does not hold.
+
+- Each payment method has a **The cashier holds this money** switch, which decides whether it is subtracted
+- The cashier counts the cash when closing. A difference needs a note, and the counted amount opens the next day
+- Mistakes are cancelled with a reason, not deleted. The latest day can be reopened until the next one starts
+- Closed days keep their figures, even if a payment method changes later
+
+`npm run test:accounting-db` checks these rules in a temporary local database.
 
 ### Reviews
 
@@ -247,7 +261,7 @@ Fonts: **Poppins** (UI), **Pacifico** (wordmark). Favicon: Tarto Cakes UG logo.
 - No payment, cart, or checkout
 - No email or SMS notifications — staff follow up from the orders list
 - Newsletter fields on the site send people to Contact; there is no subscriber backend
-- Dashboard sales figures use completed order cake prices. Product cost / expenses are not tracked
+- Dashboard sales figures are estimates from completed orders and list prices. Real takings are under Daily Cash. Product cost is not tracked
 
 ## Local verification
 

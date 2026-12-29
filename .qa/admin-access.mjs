@@ -45,7 +45,7 @@ function redirectTarget(response) {
 }
 
 let failures = 0;
-for (const route of ['/admin/orders/export', '/admin/customers/export']) {
+for (const route of ['/admin/orders/export', '/admin/customers/export', '/admin/accounting/history/export']) {
   const response = await fetch(new URL(route, base), { redirect: 'manual' });
   const body = await response.text();
   if (response.status !== 401 || secrets.some((value) => body.includes(value))) {

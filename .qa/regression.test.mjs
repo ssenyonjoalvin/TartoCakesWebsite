@@ -9,7 +9,7 @@ import { fitWithin } from '../src/lib/shrink-photo.ts';
 import { firstAdminPassword } from '../prisma/first-admin.ts';
 import { getAuthSecret } from '../src/lib/auth-secret.ts';
 import { paginateItems } from '../src/lib/table-pagination.ts';
-import { canAccess, EDITOR_PERMISSIONS, landingPage, parsePermissions, permissionsFor } from '../src/lib/permissions.ts';
+import { canAccess, EDITOR_PERMISSIONS, landingPage, missingForAccounting, parsePermissions, permissionsFor } from '../src/lib/permissions.ts';
 import { notificationReadKey, readNotificationIds } from '../src/lib/notification-read-state.ts';
 
 test('notification read receipts isolate users and record types', () => {
@@ -245,6 +245,9 @@ test('staff only get the access their role lists', () => {
   assert.deepEqual(permissionsFor({ role: 'EDITOR', staffRole: { permissions: null } }), []);
   assert.deepEqual(parsePermissions(['ADMIN', 'made.up', 'orders.manage']), ['orders.manage']);
   assert.equal(landingPage(editor), '/admin');
+  assert.equal(landingPage(cashier), '/admin/accounting');
+  assert.equal(missingForAccounting(['accounting.close']), true);
+  assert.equal(missingForAccounting(['accounting.close', 'accounting.record']), false);
   assert.equal(landingPage({ role: 'EDITOR', permissions: [] }), '/admin/profile');
 });
 
@@ -283,6 +286,7 @@ test('table pages stay inside the available range', () => {
 test('exported order text cannot run as a spreadsheet formula', () => {
   assert.equal(csvCell('=HYPERLINK("http://x")'), '"\'=HYPERLINK(""http://x"")"');
   for (const value of ['@SUM(A1)', '-1+1', '+cmd|x']) assert.ok(csvCell(value).startsWith("\"'"), value);
+  assert.equal(csvCell('-5000'), '"-5000"');
   assert.equal(csvCell('+256 700 000 000'), '"+256 700 000 000"');
   assert.equal(csvCell('Happy\nBirthday'), '"Happy Birthday"');
 });

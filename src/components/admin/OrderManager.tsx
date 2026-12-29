@@ -5,7 +5,9 @@ import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import NotificationRecord, { useNotificationHighlight } from "@/components/admin/NotificationRecord";
 import TablePagination from "@/components/admin/TablePagination";
 import { tableQuery, useServerTable } from "@/components/admin/useServerTable";
-import { updateOrderStatus } from "@/app/admin/(dashboard)/orders/actions";
+import { AmountField, MoneyForm } from "@/components/admin/accounting/fields";
+import { updateAgreedPrice, updateOrderStatus } from "@/app/admin/(dashboard)/orders/actions";
+import { formatPrice } from "@/data/cakes";
 import {
   orderStatusLabels as statusLabels,
   type OrderFilter,
@@ -254,7 +256,9 @@ export default function OrderManager({
 }: Props) {
   const highlightedId = useNotificationHighlight(recordId);
   const { pending, setFilter, setPage } = useServerTable(filter, search);
-  const [selected, setSelected] = useState<OrderRow | null>(null);
+  const [opened, setSelected] = useState<OrderRow | null>(null);
+  // Prefer the fresh row, so a saved price shows without closing the dialog.
+  const selected = opened && (orders.find((order) => order.id === opened.id) ?? opened);
   const [menuId, setMenuId] = useState<string | null>(null);
   return (
     <div>
@@ -656,6 +660,35 @@ export default function OrderManager({
                       </span>
                     ) : null}
                   </div>
+                </div>
+              </section>
+
+              <section>
+                <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#A0A0A0]">
+                  Payment
+                </h3>
+                <div className="mt-2.5 rounded-2xl border border-[#F0F0F0] bg-white p-4 text-sm text-[#444]">
+                  {selected.agreedPrice === null ? (
+                    <p>No price agreed yet.</p>
+                  ) : (
+                    <p>
+                      Agreed {formatPrice(selected.agreedPrice)} · Paid {formatPrice(selected.paid)} ·{" "}
+                      <strong>Balance {formatPrice(selected.agreedPrice - selected.paid)}</strong>
+                    </p>
+                  )}
+                  <details className="mt-2">
+                    <summary className="cursor-pointer font-semibold text-tarto-red">
+                      {selected.agreedPrice === null ? "Set the price" : "Change the price"}
+                    </summary>
+                    <MoneyForm key={`${selected.id}-${selected.agreedPrice}`} action={updateAgreedPrice} submitLabel="Save price">
+                      <input type="hidden" name="id" value={selected.id} />
+                      <AmountField
+                        name="agreedPrice"
+                        label="Price agreed with the customer (UGX)"
+                        defaultValue={selected.agreedPrice ?? undefined}
+                      />
+                    </MoneyForm>
+                  </details>
                 </div>
               </section>
 

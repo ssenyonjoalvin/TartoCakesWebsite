@@ -121,7 +121,7 @@ function SalesChart({ buckets }: { buckets: DashboardData["salesBuckets"] }) {
       <div className="mb-4 flex items-center gap-4 text-xs text-[#777]">
         <span className="flex items-center gap-2">
           <span className="h-2.5 w-2.5 rounded-sm bg-tarto-yellow" />
-          Completed cake sales
+          Estimated from completed orders and list prices
         </span>
       </div>
       <div className={`grid h-56 items-end gap-2 sm:gap-4 ${columnClass}`}>
@@ -272,7 +272,7 @@ export default function DashboardOverview({ userName, data, period }: Props) {
         <div className="rounded-2xl border border-[#EBEBEB] bg-white p-5 shadow-[0_8px_30px_rgba(0,0,0,0.03)] sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-lg font-bold text-[#2B2B2B]">
-              Cake sales
+              Estimated cake sales
             </h2>
           </div>
           <div className="mt-5">

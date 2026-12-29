@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireActionAccess } from "@/lib/auth";
-import { parsePermissions } from "@/lib/permissions";
+import { missingForAccounting, parsePermissions } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 
 export type RoleFormState = { error?: string };
@@ -36,6 +36,12 @@ export async function saveStaffRole(
   }
   if (permissions.length === 0) {
     return { error: "Choose at least one thing this role can do." };
+  }
+
+  if (missingForAccounting(permissions)) {
+    return {
+      error: 'Opening, closing and reopening a day also need "Record sales and expenses".',
+    };
   }
 
   try {

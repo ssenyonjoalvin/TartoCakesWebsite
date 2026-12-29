@@ -32,6 +32,7 @@ function searchPlaceholder(pathname: string) {
   if (pathname.startsWith("/admin/products")) return "Search products...";
   if (pathname.startsWith("/admin/media")) return "Search media...";
   if (pathname.startsWith("/admin/reviews")) return "Search reviews...";
+  if (pathname.startsWith("/admin/accounting")) return "Search entries...";
   return "Search...";
 }
 

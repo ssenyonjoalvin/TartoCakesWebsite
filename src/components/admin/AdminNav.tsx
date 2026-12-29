@@ -7,6 +7,8 @@ import { canAccess, type Access, type Permission } from "@/lib/permissions";
 
 type NavItem = {
   href: string;
+  /** Has pages below it with their own link, so match this address only. */
+  exact?: boolean;
   label: string;
   /** Without this, everyone who is signed in sees the link. */
   needs?: "ADMIN" | Permission;
@@ -71,6 +73,19 @@ const icons = {
       <path d="M12 3.6 14.5 9l6 .7-4.4 4 1.2 5.9L12 16.8 6.7 19.6l1.2-5.9L3.5 9.7 9.5 9 12 3.6Z" />
     </svg>
   ),
+  cash: (
+    <svg viewBox="0 0 24 24" className={iconClass} fill="none" stroke="currentColor" strokeWidth="1.8">
+      <rect x="3" y="6" width="18" height="12" rx="2" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M6.5 9.5v5M17.5 9.5v5" />
+    </svg>
+  ),
+  days: (
+    <svg viewBox="0 0 24 24" className={iconClass} fill="none" stroke="currentColor" strokeWidth="1.8">
+      <rect x="4" y="5" width="16" height="15" rx="2" />
+      <path d="M4 10h16M8 3v4M16 3v4M8 14h8" />
+    </svg>
+  ),
   settings: (
     <svg viewBox="0 0 24 24" className={iconClass} fill="none" stroke="currentColor" strokeWidth="1.8">
       <circle cx="12" cy="12" r="3" />
@@ -88,6 +103,8 @@ type NavGroup = {
 
 const dailyItems: NavItem[] = [
   { href: "/admin", needs: "dashboard.view", label: "Dashboard", icon: icons.dashboard },
+  { href: "/admin/accounting", exact: true, needs: "accounting.record", label: "Daily Cash", icon: icons.cash },
+  { href: "/admin/accounting/history", needs: "accounting.reports", label: "Past Days", icon: icons.days },
   { href: "/admin/orders", needs: "orders.manage", label: "Orders & Inquiries", badge: "inquiries", icon: icons.orders },
   { href: "/admin/customers", needs: "customers.view", label: "Customers", icon: icons.customers },
   { href: "/admin/reviews", needs: "reviews.manage", label: "Cake Reviews", badge: "reviews", icon: icons.reviews },
@@ -117,14 +134,15 @@ const groups: NavGroup[] = [
       { href: "/admin/settings/business", needs: "business.manage", label: "Business & Delivery", icon: icons.settings },
       { href: "/admin/settings/whatsapp", label: "WhatsApp Ordering", needs: "ADMIN", icon: icons.settings },
       { href: "/admin/users", label: "Staff Accounts", needs: "ADMIN", icon: icons.users },
+      { href: "/admin/settings/payment-methods", label: "Payment Methods", needs: "accounting.methods", icon: icons.cash },
       { href: "/admin/settings/roles", label: "Staff Roles", needs: "ADMIN", icon: icons.users },
       { href: "/admin/profile", label: "My Profile", icon: icons.customers },
     ],
   },
 ];
 
-function isActive(pathname: string, href: string) {
-  return pathname === href || (href !== "/admin" && pathname.startsWith(`${href}/`));
+function isActive(pathname: string, { href, exact }: NavItem) {
+  return pathname === href || (!exact && href !== "/admin" && pathname.startsWith(`${href}/`));
 }
 
 function navClass(active: boolean) {
@@ -150,7 +168,7 @@ export default function AdminNav({
   const overrides = expanded.pathname === pathname ? expanded.groups : {};
 
   function renderLink(item: NavItem, nested = false) {
-    const active = isActive(pathname, item.href);
+    const active = isActive(pathname, item);
     const count = item.badge === "inquiries" ? newInquiries : item.badge === "reviews" ? pendingReviews : 0;
     return (
       <Link key={item.href} href={item.href} onClick={onNavigate}
@@ -180,7 +198,7 @@ export default function AdminNav({
         {groups.map((group) => {
           const items = group.items.filter(visible);
           if (items.length === 0) return null;
-          const active = items.some((item) => isActive(pathname, item.href));
+          const active = items.some((item) => isActive(pathname, item));
           const open = overrides[group.id] ?? active;
           const panelId = `${navId}-${group.id}`;
           return (

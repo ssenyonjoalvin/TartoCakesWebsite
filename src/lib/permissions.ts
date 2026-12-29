@@ -10,7 +10,7 @@ export const PERMISSIONS = [
   { id: "orders.manage", group: "Daily work", label: "Manage orders and inquiries" },
   { id: "customers.view", group: "Daily work", label: "See and export customers" },
   { id: "reviews.manage", group: "Daily work", label: "Approve and delete reviews" },
-  { id: "accounting.record", group: "Accounting", label: "Record sales and expenses" },
+  { id: "accounting.record", group: "Accounting", label: "Record sales and expenses", hint: "Includes finding an order by customer name to take a payment" },
   { id: "accounting.close", group: "Accounting", label: "Open and close the day" },
   { id: "accounting.reopen", group: "Accounting", label: "Reopen a closed day" },
   { id: "accounting.reports", group: "Accounting", label: "See and export past days" },
@@ -32,6 +32,15 @@ export type Access = {
   role: "ADMIN" | "EDITOR";
   permissions: Permission[];
 };
+
+/** These are done on the Daily Cash page, which needs accounting.record. */
+export function missingForAccounting(permissions: Permission[]) {
+  return (
+    !permissions.includes("accounting.record") &&
+    (permissions.includes("accounting.close") ||
+      permissions.includes("accounting.reopen"))
+  );
+}
 
 /** What Editors could do before roles existed. Money is not included. */
 export const EDITOR_PERMISSIONS: Permission[] = [
@@ -75,12 +84,15 @@ export function roleLabel(user: {
 
 const LANDING_PAGES: [string, Permission][] = [
   ["/admin", "dashboard.view"],
+  ["/admin/accounting", "accounting.record"],
   ["/admin/orders", "orders.manage"],
   ["/admin/customers", "customers.view"],
   ["/admin/reviews", "reviews.manage"],
   ["/admin/products", "catalog.manage"],
   ["/admin/blog", "content.manage"],
   ["/admin/settings/business", "business.manage"],
+  ["/admin/accounting/history", "accounting.reports"],
+  ["/admin/settings/payment-methods", "accounting.methods"],
 ];
 
 /**

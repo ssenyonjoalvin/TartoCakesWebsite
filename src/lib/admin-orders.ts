@@ -18,6 +18,7 @@ const include = {
   customer: { select: { name: true, email: true, phone: true } },
   occasion: { select: { name: true, slug: true } },
   items: { orderBy: { position: "asc" } },
+  payments: { where: { voidedAt: null }, select: { amount: true } },
 } satisfies Prisma.CakeOrderInclude;
 
 type OrderRecord = Prisma.CakeOrderGetPayload<{ include: typeof include }>;
@@ -94,7 +95,7 @@ function occasionToneFromLabel(label: string): OrderRow["occasionTone"] {
   return "custom";
 }
 
-function orderCode(id: string, status: string) {
+export function orderCode(id: string, status: string) {
   const suffix = id.replace(/\W/g, "").slice(-4).toUpperCase();
   if (status === "NEW" || status === "CONTACTED") return `#INQ-${suffix}`;
   return `#ORD-${suffix}`;
@@ -135,6 +136,8 @@ function toOrderRow(row: OrderRecord, index: number): OrderRow {
       `${occasion} ${row.occasion?.slug ?? ""}`
     ),
     status: mapUiStatus(row.status),
+    agreedPrice: row.agreedPrice,
+    paid: row.payments.reduce((total, payment) => total + payment.amount, 0),
     message: row.message,
     notes: [
       row.items.length ? requestItemsSummary(row.items) : "",

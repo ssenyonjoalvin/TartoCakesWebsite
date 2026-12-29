@@ -512,7 +512,7 @@ export async function getDashboardData(
         id: order.id,
         code: orderCode(order.id, order.status),
         name: order.name || order.customer?.name || "",
-        email: order.email || order.customer?.email || "",
+        email: order.email || order.customer?.email || order.phone,
         occasion,
         occasionTone: occasionTone(occasion, order.occasion?.slug),
         cakeName: order.cakeName ?? order.cake?.name ?? null,

@@ -103,14 +103,22 @@ type NavGroup = {
 
 const dailyItems: NavItem[] = [
   { href: "/admin", needs: "dashboard.view", label: "Dashboard", icon: icons.dashboard },
-  { href: "/admin/accounting", exact: true, needs: "accounting.record", label: "Daily Cash", icon: icons.cash },
-  { href: "/admin/accounting/history", needs: "accounting.reports", label: "Past Days", icon: icons.days },
   { href: "/admin/orders", needs: "orders.manage", label: "Orders & Inquiries", badge: "inquiries", icon: icons.orders },
   { href: "/admin/customers", needs: "customers.view", label: "Customers", icon: icons.customers },
   { href: "/admin/reviews", needs: "reviews.manage", label: "Cake Reviews", badge: "reviews", icon: icons.reviews },
 ];
 
 const groups: NavGroup[] = [
+  {
+    id: "accounting", label: "Accounting", icon: icons.cash,
+    items: [
+      { href: "/admin/accounting", exact: true, needs: "accounting.record", label: "Daily Cash", icon: icons.cash },
+      { href: "/admin/accounting/sales", needs: "accounting.reports", label: "Sales", icon: icons.cash },
+      { href: "/admin/accounting/expenses", needs: "accounting.reports", label: "Expenses", icon: icons.cash },
+      { href: "/admin/accounting/debtors", needs: "accounting.record", label: "Debtors", icon: icons.customers },
+      { href: "/admin/accounting/history", needs: "accounting.reports", label: "Past Days", icon: icons.days },
+    ],
+  },
   {
     id: "catalog", label: "Cake Catalog", icon: icons.products,
     items: [

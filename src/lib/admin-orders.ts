@@ -109,7 +109,7 @@ function asStringArray(value: unknown): string[] {
 }
 
 function toOrderRow(row: OrderRecord, index: number): OrderRow {
-  const occasion = row.occasionOther?.trim() || row.occasion?.name || "Custom";
+  const occasion = row.occasionOther?.trim() || row.occasion?.name || (row.atCounter ? "Walk-in" : "Custom");
 
   return {
     id: row.id,

@@ -426,7 +426,7 @@ export default function OrderManager({
                           <p className="font-semibold text-[#2B2B2B]">
                             {order.name}
                           </p>
-                          <p className="text-xs text-[#999]">{order.email}</p>
+                          <p className="text-xs text-[#999]">{order.email || order.phone}</p>
                         </div>
                       </div>
                     </td>
@@ -580,7 +580,7 @@ export default function OrderManager({
                   Contact
                 </h3>
                 <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
-                  <a
+                  {selected.email ? <a
                     href={`mailto:${selected.email}`}
                     className="flex items-start gap-3 rounded-2xl border border-[#F0F0F0] bg-[#FAFAFA] px-3.5 py-3 transition hover:border-[#E8D0D0] hover:bg-[#FFF8F8]"
                   >
@@ -598,7 +598,7 @@ export default function OrderManager({
                         {selected.email}
                       </span>
                     </span>
-                  </a>
+                  </a> : null}
                   <a
                     href={`tel:${selected.phone}`}
                     className="flex items-start gap-3 rounded-2xl border border-[#F0F0F0] bg-[#FAFAFA] px-3.5 py-3 transition hover:border-[#E8D0D0] hover:bg-[#FFF8F8]"

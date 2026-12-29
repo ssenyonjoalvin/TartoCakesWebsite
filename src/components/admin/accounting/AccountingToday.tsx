@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import {
   closeDayAction,
@@ -25,7 +26,7 @@ import AdminDialog from "@/components/admin/AdminDialog";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import { formatPrice } from "@/data/cakes";
 import { MAX_CASH, parseAmount } from "@/lib/accounting";
-import type { DayView } from "@/lib/accounting-view";
+import type { DayView, DebtTotals } from "@/lib/accounting-view";
 
 type Method = { id: string; name: string };
 
@@ -34,6 +35,7 @@ type Props = {
   /** The open day, or the last closed one. Null before the first day. */
   day: DayView | null;
   methods: Method[];
+  debts: DebtTotals;
   canClose: boolean;
   canReopen: boolean;
 };
@@ -106,7 +108,7 @@ function StartDay({ day, canClose }: { day: DayView | null; canClose: boolean })
   );
 }
 
-export default function AccountingToday({ today, day, methods, canClose, canReopen }: Props) {
+export default function AccountingToday({ today, day, methods, debts, canClose, canReopen }: Props) {
   const [dialog, setDialog] = useState<"sale" | "expense" | "close" | "reopen" | null>(null);
   const done = () => setDialog(null);
   const isOpen = day !== null && day.closing === null;
@@ -138,6 +140,15 @@ export default function AccountingToday({ today, day, methods, canClose, canReop
         <p role="alert" className="mt-5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <strong>{day.dateLabel} was never closed.</strong> Anything you record now is added to that day. Close it first, then open today.
         </p>
+      ) : null}
+
+      {debts.count > 0 ? (
+        <Link href="/admin/accounting/debtors" className={`${cardClass} mt-5 flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-sm text-[#444] transition hover:bg-[#FAFAFA]`}>
+          <span>
+            <strong>{formatPrice(debts.owed)}</strong> still owed on {debts.count} {debts.count === 1 ? "order" : "orders"}
+          </span>
+          <span className="font-semibold text-tarto-red">See debtors →</span>
+        </Link>
       ) : null}
 
       {canStart ? <StartDay day={day} canClose={canClose} /> : null}

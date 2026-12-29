@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { reportRange } from '../src/lib/report-range.ts';
 import { calculateDay, parseAmount, totalsByMethod } from '../src/lib/accounting.ts';
 
 const cash = { id: 'cash', name: 'Cash', heldByCashier: true };
@@ -61,4 +62,16 @@ test('sales are split by method without voided entries', () => {
 test('amounts are read as whole shillings or refused', () => {
   for (const [text, amount] of [['50000', 50_000], ['50,000', 50_000], [' UGX 1,250,000 ', 1_250_000], ['0', 0]]) assert.equal(parseAmount(text), amount, text);
   for (const text of ['', '50.5', '-5', '5,00', '1e5', 'abc', '100000001', null]) assert.equal(parseAmount(text), null, String(text));
+});
+
+test('report periods cover the right trading days', () => {
+  const range = (period, from = '', to = '', today = '2026-12-30') => { const r = reportRange({ period, from, to }, today); return [r.period, r.from, r.to]; };
+  assert.deepEqual(range('today'), ['today', '2026-12-30', '2026-12-30']);
+  assert.deepEqual(range('week'), ['week', '2026-12-28', '2026-12-30']); // Monday
+  assert.deepEqual(range('week', '', '', '2027-01-03'), ['week', '2026-12-28', '2027-01-03']); // A Sunday, across the year
+  assert.deepEqual(range('week', '', '', '2026-12-28'), ['week', '2026-12-28', '2026-12-28']);
+  assert.deepEqual(range('nonsense'), ['month', '2026-12-01', '2026-12-30']);
+  assert.deepEqual(range('all'), ['all', '', '']);
+  assert.deepEqual(range('custom', '2026-05-09', '2026-05-01'), ['custom', '2026-05-01', '2026-05-09']);
+  assert.deepEqual(range('custom', '2026-02-31', 'x'), ['custom', '', '']);
 });

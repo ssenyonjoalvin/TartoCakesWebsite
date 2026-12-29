@@ -5,14 +5,24 @@ import { voidEntryAction } from "@/app/admin/(dashboard)/accounting/actions";
 import { cardClass, inputClass, labelClass, MoneyForm } from "@/components/admin/accounting/fields";
 import AdminDialog from "@/components/admin/AdminDialog";
 import { matchesSearch, useAdminSearch } from "@/components/admin/AdminSearch";
+import TablePagination from "@/components/admin/TablePagination";
+import { useTablePagination } from "@/components/admin/useTablePagination";
 import { formatPrice } from "@/data/cakes";
 import type { EntryRow } from "@/lib/accounting-view";
+
+const ENTRIES_PER_PAGE = 6;
 
 export default function EntryList({ entries, canVoid }: { entries: EntryRow[]; canVoid: boolean }) {
   const [voiding, setVoiding] = useState<EntryRow | null>(null);
   const { query } = useAdminSearch();
   const visible = entries.filter((entry) =>
     matchesSearch(query, entry.title, entry.description, entry.method, entry.recordedBy)
+  );
+  // A new entry goes to the top, so return to page 1 to show that it was saved.
+  const pagination = useTablePagination(
+    visible,
+    `${query}:${entries[0]?.id ?? ""}`,
+    ENTRIES_PER_PAGE
   );
   const close = () => setVoiding(null);
 
@@ -25,7 +35,7 @@ export default function EntryList({ entries, canVoid }: { entries: EntryRow[]; c
         </p>
       ) : (
         <ul>
-          {visible.map((entry) => (
+          {pagination.items.map((entry) => (
             <li key={entry.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 border-b border-[#F5F5F5] px-5 py-3.5 text-sm last:border-0">
               <div className={`min-w-0 flex-1 ${entry.voided ? "text-[#777]" : ""}`}>
                 <p className={`font-semibold ${entry.voided ? "line-through" : "text-[#2B2B2B]"}`}>
@@ -62,11 +72,20 @@ export default function EntryList({ entries, canVoid }: { entries: EntryRow[]; c
           ))}
         </ul>
       )}
+      <TablePagination
+        page={pagination.page}
+        totalPages={pagination.totalPages}
+        total={pagination.total}
+        from={pagination.from}
+        to={pagination.to}
+        onPageChange={pagination.setPage}
+        label="entries"
+      />
 
       <AdminDialog
         open={voiding !== null}
         title="Cancel entry"
-        description="The entry stays on the list with your reason, but no longer counts."
+        description="The entry stays on the list with your reason, but no longer counts. If it was a new walk-in's only payment, their order is cancelled too."
         onClose={close}
       >
         {voiding ? (

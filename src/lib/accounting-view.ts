@@ -1,14 +1,16 @@
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import {
   calculateDay,
   totalsByMethod,
   type DayFigures,
   type MethodTotal,
 } from "@/lib/accounting";
+import { likePattern } from "@/lib/admin-customers";
 import { orderCode, orderWhere } from "@/lib/admin-orders";
 import { pageInfo, type PageInfo } from "@/lib/admin-table-query";
 import { prisma } from "@/lib/prisma";
 import { todayInKampala } from "@/lib/quote-form";
+import { normalizeWhatsAppNumber } from "@/lib/whatsapp";
 
 export type EntryRow = {
   id: string;
@@ -61,7 +63,7 @@ export function dateLabel(date: string) {
 }
 
 /** Includes the date, because a forgotten day can be closed the next morning. */
-function timeLabel(date: Date) {
+export function timeLabel(date: Date) {
   return date.toLocaleString("en-GB", {
     day: "numeric",
     month: "short",
@@ -182,18 +184,20 @@ function toDayView(day: DayRecord): DayView {
 
 /** The open day, or else the last closed one, with what is needed to record. */
 export async function getLedger() {
-  const [latest, methods] = await Promise.all([
+  const [latest, methods, debts] = await Promise.all([
     prisma.businessDay.findFirst({ orderBy: { date: "desc" }, include }),
     prisma.paymentMethod.findMany({
       where: { active: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: { id: true, name: true, heldByCashier: true },
     }),
+    getDebtTotals(""),
   ]);
   return {
     today: todayInKampala(),
     day: latest ? toDayView(latest) : null,
     methods,
+    debts,
   };
 }
 
@@ -262,10 +266,94 @@ export async function* closedDayBatches(batchSize = 200) {
   }
 }
 
-/** Only what the till needs, so a cashier never receives contact details. */
+export type Debtor = OrderChoice & {
+  agreedPrice: number;
+  phone: string;
+  sinceLabel: string;
+};
+
+/**
+ * Who owes money: a customer who paid part of the price, or who has the cake
+ * and paid nothing. A website order that is only agreed is not a debt yet.
+ */
+function debtorsSql(search: string) {
+  const pattern = likePattern(search);
+  const phoneKey = normalizeWhatsAppNumber(search);
+  const matches = search
+    ? Prisma.sql`AND (o.name LIKE ${pattern} OR o.phone LIKE ${pattern} OR o.cakeName LIKE ${pattern}
+        OR c.phoneKey = ${phoneKey ?? ""})`
+    : Prisma.empty;
+  return Prisma.sql`
+    FROM cake_orders o
+    LEFT JOIN Customer c ON c.id = o.customerId
+    LEFT JOIN (
+      SELECT orderId, SUM(amount) AS paid FROM payments
+      WHERE voidedAt IS NULL AND orderId IS NOT NULL GROUP BY orderId
+    ) p ON p.orderId = o.id
+    WHERE o.agreedPrice > COALESCE(p.paid, 0)
+      AND o.status <> 'CANCELLED'
+      AND (p.paid > 0 OR o.status = 'COMPLETED')
+      ${matches}`;
+}
+
+export type DebtTotals = { count: number; owed: number };
+
+async function getDebtTotals(search: string): Promise<DebtTotals> {
+  const [row] = await prisma.$queryRaw<{ count: unknown; owed: unknown }[]>`
+    SELECT COUNT(*) AS count, SUM(o.agreedPrice - COALESCE(p.paid, 0)) AS owed
+    ${debtorsSql(search)}`;
+  return { count: Number(row.count), owed: Number(row.owed ?? 0) };
+}
+
+/** Oldest debts first, because those need a call most. */
+export async function getDebtors(search: string, requestedPage: number) {
+  const totals = await getDebtTotals(search);
+  const { skip, take, ...pagination } = pageInfo(totals.count, requestedPage);
+  const rows = await prisma.$queryRaw<
+    {
+      id: string;
+      status: string;
+      name: string;
+      phone: string;
+      cakeName: string | null;
+      agreedPrice: number;
+      createdAt: Date;
+      paid: unknown;
+    }[]
+  >`
+    SELECT o.id, o.status, o.name, o.phone, o.cakeName, o.agreedPrice, o.createdAt,
+      COALESCE(p.paid, 0) AS paid
+    ${debtorsSql(search)}
+    ORDER BY o.createdAt ASC, o.id ASC LIMIT ${take} OFFSET ${skip}`;
+  const debtors: Debtor[] = rows.map((row) => ({
+    id: row.id,
+    code: orderCode(row.id, row.status),
+    name: row.name,
+    phone: row.phone,
+    cake: row.cakeName ?? "Custom cake",
+    agreedPrice: Number(row.agreedPrice),
+    paid: Number(row.paid),
+    sinceLabel: new Date(row.createdAt).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "Africa/Kampala",
+    }),
+  }));
+  return { debtors, totals, pagination };
+}
+
+/** Only what the till needs. Phone numbers appear for debtors, not here. */
 export async function findOrdersToPay(search: string): Promise<OrderChoice[]> {
+  const phoneKey = normalizeWhatsAppNumber(search);
   const orders = await prisma.cakeOrder.findMany({
-    where: { AND: [orderWhere("all", search), { status: { not: "CANCELLED" } }] },
+    where: {
+      status: { not: "CANCELLED" },
+      OR: [
+        orderWhere("all", search),
+        ...(phoneKey ? [{ customer: { phoneKey } }] : []),
+      ],
+    },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 8,
     select: {

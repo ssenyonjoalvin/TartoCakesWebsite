@@ -101,10 +101,14 @@ model Customer {
   name      String
   email     String?     @unique
   phone     String?
+  /// The phone as digits with country code, so 0700... finds +256 700...
+  phoneKey  String?     @db.VarChar(20)
   notes     String?     @db.Text
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
   orders    CakeOrder[]
+
+  @@index([phoneKey])
 }
 
 model CakeReview {
@@ -167,6 +171,8 @@ model CakeOrder {
   /// What the customer agreed to pay, in whole shillings. Empty until known.
   agreedPrice      Int?
   payments         Payment[]
+  /// Made at the till for a walk-in, not sent from the website.
+  atCounter        Boolean     @default(false)
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
 

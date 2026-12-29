@@ -1,7 +1,8 @@
 import { Prisma } from "@/generated/prisma/client";
 import { calculateDay, totalsByMethod, type Entry } from "@/lib/accounting";
 import { prisma } from "@/lib/prisma";
-import { todayInKampala } from "@/lib/quote-form";
+import { parseEventDate, todayInKampala } from "@/lib/quote-form";
+import { normalizeWhatsAppNumber } from "@/lib/whatsapp";
 
 /** A problem to show to the person as it is, unlike an unexpected failure. */
 export class AccountingError extends Error {}
@@ -162,10 +163,90 @@ function requirePositive(amount: number) {
   }
 }
 
+export type WalkIn = {
+  /** The full price. Empty means the amount received is the full price. */
+  price: number | null;
+  name: string;
+  phone: string;
+  /** When they collect the cake, as YYYY-MM-DD, or blank. */
+  collectOn: string;
+};
+
+/**
+ * Decides whether a walk-in sale needs an order behind it. Someone who still
+ * owes money is saved as an order with a balance, which makes them a debtor.
+ * Someone who paid in full leaves their details only if they want to.
+ */
+async function createWalkInOrder(tx: Tx, entry: NewEntry, walkIn: WalkIn) {
+  const price = walkIn.price ?? entry.amount;
+  const name = walkIn.name.trim();
+  const phone = walkIn.phone.trim();
+  const cake = entry.description.trim();
+  const owes = price > entry.amount;
+
+  if (price < entry.amount) {
+    throw new AccountingError("The amount received is more than the total price.");
+  }
+  if (!owes && !name && !phone && !walkIn.collectOn) return null;
+  if (!name || !phone) {
+    throw new AccountingError(
+      owes
+        ? "Enter the customer's name and phone, because they still owe money."
+        : "Enter both the customer's name and phone, or leave both empty."
+    );
+  }
+  if (owes && !cake) {
+    throw new AccountingError("Say which cake this is for, because there is a balance.");
+  }
+  const phoneKey = normalizeWhatsAppNumber(phone);
+  if (!phoneKey) {
+    throw new AccountingError("Check the phone number. Use a format like 0700 123 456.");
+  }
+  const collectOn = walkIn.collectOn ? parseEventDate(walkIn.collectOn) : null;
+  if (walkIn.collectOn && (!collectOn || walkIn.collectOn < todayInKampala())) {
+    throw new AccountingError("The collection date cannot be in the past.");
+  }
+
+  // The open day is locked, so two tills cannot both add the same new person.
+  // A known customer keeps their saved name; the order keeps the one given now.
+  const customer =
+    (await tx.customer.findFirst({
+      where: { phoneKey },
+      orderBy: { createdAt: "asc" },
+      select: { id: true },
+    })) ??
+    (await tx.customer.create({
+      data: { name, phone, phoneKey },
+      select: { id: true },
+    }));
+
+  const order = await tx.cakeOrder.create({
+    data: {
+      atCounter: true,
+      customerId: customer.id,
+      name,
+      phone,
+      email: "",
+      message: "",
+      cakeName: cake.slice(0, 191) || null,
+      eventDate: collectOn,
+      agreedPrice: price,
+      // Nothing left to pay or collect means the order is finished.
+      status: owes || collectOn ? "CONFIRMED" : "COMPLETED",
+    },
+    select: { id: true },
+  });
+  return order.id;
+}
+
 /** Saves money received, for a walk-in or towards an order. */
 export async function recordPayment(
   person: Person,
-  entry: NewEntry & { orderId?: string | null; agreedPrice?: number | null }
+  entry: NewEntry & {
+    orderId?: string | null;
+    agreedPrice?: number | null;
+    walkIn?: WalkIn | null;
+  }
 ) {
   requirePositive(entry.amount);
   await inTransaction(async (tx) => {
@@ -193,13 +274,16 @@ export async function recordPayment(
         await savePrice(tx, order, price);
       }
     }
+    const orderId =
+      entry.orderId ||
+      (entry.walkIn ? await createWalkInOrder(tx, entry, entry.walkIn) : null);
 
     await tx.payment.create({
       data: {
         formId: entry.formId,
         dayId: day.id,
         methodId: entry.methodId,
-        orderId: entry.orderId || null,
+        orderId,
         amount: entry.amount,
         description: entry.description,
         recordedByName: person.name,
@@ -256,6 +340,25 @@ export async function setAgreedPrice(orderId: string, agreedPrice: number) {
   });
 }
 
+/**
+ * A walk-in order exists only because of its first payment. If every payment
+ * was a mistake the order was too, and must not leave a debtor behind.
+ */
+async function cancelEmptyWalkIn(tx: Tx, paymentId: string) {
+  const { order } = await tx.payment.findUniqueOrThrow({
+    where: { id: paymentId },
+    select: { order: { select: { id: true, atCounter: true } } },
+  });
+  if (!order?.atCounter) return;
+  const { paid } = await lockOrder(tx, order.id);
+  if (paid === 0) {
+    await tx.cakeOrder.update({
+      where: { id: order.id },
+      data: { status: "CANCELLED" },
+    });
+  }
+}
+
 /** Cancels a mistake on the open day. Closed days cannot change. */
 export async function voidEntry(
   person: Person,
@@ -285,6 +388,7 @@ export async function voidEntry(
         "Only an entry from the open day can be cancelled, and only once."
       );
     }
+    if (kind === "payment") await cancelEmptyWalkIn(tx, id);
   });
 }
 

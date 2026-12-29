@@ -94,6 +94,8 @@ On phones, use the menu button in the top bar to open navigation.
 | `/admin/blog` | Create and publish blog posts |
 | `/admin/products` | Create and edit cakes, photos, prices, and catalog options |
 | `/admin/accounting` | Daily Cash — open the day, record sales and expenses, count and close |
+| `/admin/accounting/sales`, `/admin/accounting/expenses` | Every sale or expense, by date, payment method and search, with totals and CSV export |
+| `/admin/accounting/debtors` | Debtors — who still owes, how much, and taking their payment |
 | `/admin/accounting/history` | Past days, shortages and CSV export |
 | `/admin/settings/payment-methods` | How customers pay, and which money counts as cash at hand |
 | `/admin/orders` | Incoming quotes — contact details, inscription, comments, photos, status |
@@ -135,6 +137,7 @@ Total sales = opening cash + today's sales. Cash at hand = total sales − expen
 
 - Each payment method has a **The cashier holds this money** switch, which decides whether it is subtracted
 - The cashier counts the cash when closing. A difference needs a note, and the counted amount opens the next day
+- A walk-in who pays part of the price leaves a name and phone, and becomes a debtor. What they paid counts today, and the rest counts on the day it is paid
 - Mistakes are cancelled with a reason, not deleted. The latest day can be reopened until the next one starts
 - Closed days keep their figures, even if a payment method changes later
 

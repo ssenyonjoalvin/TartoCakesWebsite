@@ -66,12 +66,14 @@ export function AmountField({
   defaultValue,
   hint,
   onChange,
+  required = true,
 }: {
   name: string;
   label: string;
   defaultValue?: number;
   hint?: string;
   onChange?: (value: string) => void;
+  required?: boolean;
 }) {
   return (
     <div>
@@ -79,7 +81,7 @@ export function AmountField({
       <input
         id={name}
         name={name}
-        required
+        required={required}
         inputMode="numeric"
         autoComplete="off"
         placeholder="e.g. 50,000"

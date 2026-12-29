@@ -9,13 +9,14 @@ export const metadata: Metadata = { title: "Daily Cash" };
 export default async function AccountingPage() {
   const session = await requireAdminSession("accounting.record");
 
-  const { today, day, methods } = await getLedger();
+  const { today, day, methods, debts } = await getLedger();
 
   return (
     <AccountingToday
       today={today}
       day={day}
       methods={methods}
+      debts={debts}
       canClose={canAccess(session, "accounting.close")}
       canReopen={canAccess(session, "accounting.reopen")}
     />

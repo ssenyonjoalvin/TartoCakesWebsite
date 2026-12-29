@@ -57,6 +57,22 @@ function readEntry(formData: FormData) {
   };
 }
 
+function readWalkIn(formData: FormData) {
+  // Someone who paid in full may leave their details, but has no other price.
+  const paidPart = formData.get("paidPart") === "yes";
+  return {
+    price: paidPart
+      ? requireAmount(
+          parseAmount(formData.get("totalPrice")),
+          "Enter the total price of the cake."
+        )
+      : null,
+    name: text(formData, "customerName", 120),
+    phone: text(formData, "customerPhone", 40),
+    collectOn: text(formData, "collectOn", 10),
+  };
+}
+
 export async function openDayAction(
   _prev: AccountingFormState,
   formData: FormData
@@ -80,6 +96,7 @@ export async function recordSaleAction(
       ...readEntry(formData),
       orderId: forOrder ? orderId : null,
       agreedPrice: parseAmount(formData.get("agreedPrice")),
+      walkIn: forOrder ? null : readWalkIn(formData),
     });
   });
 }

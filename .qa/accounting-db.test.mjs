@@ -79,6 +79,7 @@ test('an order is never overpaid, even by two people at once', async () => {
   const order = await prisma.cakeOrder.findUnique({ where: { id: orderId } });
   assert.equal(order.agreedPrice, 120_000);
   assert.equal(order.updatedAt.getTime(), updatedAt.getTime(), 'the dashboard would move this sale to today');
+  await days.setAgreedPrice(orderId, 100_000); // Settled, so later tests start with no debtors.
 });
 
 test('a mistake is voided once, with a reason, and is kept', async () => {
@@ -87,6 +88,58 @@ test('a mistake is voided once, with a reason, and is kept', async () => {
   await days.voidEntry(me, 'payment', payment.id, 'Typed twice');
   await refuses(days.voidEntry(me, 'payment', payment.id, 'Again'), /only once/);
   assert.equal((await prisma.payment.findUnique({ where: { id: payment.id } })).voidReason, 'Typed twice');
+});
+
+const walkIn = (extra = {}) => ({ price: null, name: '', phone: '', collectOn: '', ...extra });
+
+test('a walk-in who pays part becomes a debtor until they pay the rest', async () => {
+  const { getDebtors } = await import('../src/lib/accounting-view.ts');
+  const before = await prisma.payment.aggregate({ where: { voidedAt: null }, _sum: { amount: true } });
+  const deposit = { amount: 50_000, description: 'Red velvet 1kg', walkIn: walkIn({ price: 100_000, name: 'Grace', phone: '0700 123 456' }) };
+  await refuses(pay({ ...deposit, walkIn: walkIn({ price: 100_000 }) }), /name and phone/);
+  await refuses(pay({ ...deposit, description: '' }), /which cake/);
+  await refuses(pay({ ...deposit, walkIn: { ...deposit.walkIn, phone: '12' } }), /phone number/);
+  await refuses(pay({ ...deposit, walkIn: { ...deposit.walkIn, price: 40_000 } }), /more than the total price/);
+  await refuses(pay({ ...deposit, walkIn: { ...deposit.walkIn, collectOn: '2020-01-01' } }), /past/);
+  assert.equal(await prisma.customer.count(), 0, 'a refused sale must leave nobody behind');
+
+  const formId = randomUUID();
+  await Promise.all([pay({ ...deposit, formId }), pay({ ...deposit, formId })]);
+  assert.equal(await prisma.cakeOrder.count({ where: { atCounter: true } }), 1, 'a double click must not make two debtors');
+  let { debtors, totals } = await getDebtors('', 1);
+  assert.deepEqual([debtors.length, debtors[0].name, debtors[0].paid, totals.owed], [1, 'Grace', 50_000, 50_000]);
+  assert.equal((await getDebtors('+256700123456', 1)).debtors.length, 1);
+  assert.equal((await getDebtors('nobody', 1)).debtors.length, 0);
+
+  await pay({ orderId: debtors[0].id, amount: 50_000 });
+  ({ debtors, totals } = await getDebtors('', 1));
+  assert.deepEqual([debtors.length, totals.owed], [0, 0]);
+  // Both payments were sales: 50,000 first and 50,000 when she came back.
+  const after = await prisma.payment.aggregate({ where: { voidedAt: null }, _sum: { amount: true } });
+  assert.equal(after._sum.amount - before._sum.amount, 100_000);
+  await prisma.payment.updateMany({ where: { order: { name: 'Grace' } }, data: { voidedAt: new Date() } });
+});
+
+test('a returning walk-in is recognised by phone, and details stay optional', async () => {
+  const count = () => prisma.cakeOrder.count({ where: { atCounter: true } });
+  const orders = await count();
+  await pay({ walkIn: walkIn() });
+  assert.equal(await count(), orders, 'an anonymous full payment needs no order');
+  await refuses(pay({ walkIn: walkIn({ name: 'Only a name' }) }), /both/);
+  await pay({ walkIn: walkIn({ name: 'Grace N', phone: '+256 700 123 456' }) });
+  assert.equal(await prisma.customer.count(), 1);
+  assert.equal((await prisma.customer.findFirstOrThrow()).name, 'Grace', 'the saved name must not change');
+  assert.equal((await prisma.cakeOrder.findFirstOrThrow({ where: { name: 'Grace N' } })).status, 'COMPLETED');
+  for (const payment of await prisma.payment.findMany({ where: { amount: 10_000, voidedAt: null } })) await days.voidEntry(me, 'payment', payment.id, 'Test');
+});
+
+test('cancelling a walk-in deposit typed by mistake removes the debt', async () => {
+  const { getDebtors } = await import('../src/lib/accounting-view.ts');
+  await pay({ amount: 5_000, description: 'Mistake', walkIn: walkIn({ price: 9_000, name: 'Wrong', phone: '0700999888' }) });
+  const payment = await prisma.payment.findFirstOrThrow({ where: { amount: 5_000 } });
+  await days.voidEntry(me, 'payment', payment.id, 'Wrong customer');
+  assert.equal((await getDebtors('', 1)).debtors.length, 0);
+  assert.equal((await prisma.cakeOrder.findFirstOrThrow({ where: { name: 'Wrong' } })).status, 'CANCELLED');
 });
 
 test('closeDay: saves the figures, and a difference needs a note', async () => {
@@ -131,4 +184,31 @@ test('closeDay: the next day starts from the counted cash, and then the old day 
   await refuses(days.closeDay(me, { dayId: yesterday.id, countedCash: 0, note: 'x' }), /already closed/);
   await prisma.businessDay.updateMany({ where: { openSlot: 1 }, data: { date: '2026-01-02' } });
   await refuses(days.openDay(me), /2026-01-02 is still open/);
+});
+
+test('sales and expenses reports match the closed day, by trading day', async () => {
+  const { getReport, readReportFilters, reportBatches } = await import('../src/lib/accounting-report.ts');
+  const day = await prisma.businessDay.findFirstOrThrow({ where: { date: '2026-01-01' } });
+  const only = { period: 'custom', from: '2026-01-01', to: '2026-01-01' };
+  // The entries were recorded today, but belong to the day they were added to.
+  const sales = await getReport('sales', only);
+  const expenses = await getReport('expenses', only);
+  assert.equal(sales.total, day.sales);
+  assert.equal(expenses.total, day.cashierExpenses + day.otherExpenses);
+  assert.ok(sales.pagination.total > sales.counted, 'cancelled sales are listed but not counted');
+  assert.equal((await getReport('sales', { period: 'custom', from: '2026-01-03' })).pagination.total, 0);
+
+  const momo = await getReport('sales', { ...only, method: 'method_mobile_money' });
+  assert.deepEqual([momo.total, momo.rows.length], [200_000, 1]);
+  assert.equal((await getReport('sales', { ...only, q: '+256700123456' })).rows.every((row) => /Grace/.test(row.title)), true);
+  assert.equal((await getReport('sales', { ...only, q: 'Red velvet' })).rows.at(-1).details, 'Red velvet 1kg', 'the deposit must not repeat the cake');
+  assert.equal((await getReport('expenses', { ...only, q: 'transport' })).total, 1_000);
+
+  // Pages and the export both hold every entry exactly once.
+  const pages = [];
+  for (let page = 1; page <= sales.pagination.totalPages; page += 1) pages.push(...(await getReport('sales', { ...only, page: String(page) })).rows.map((row) => row.id));
+  const exported = [];
+  for await (const batch of reportBatches('sales', readReportFilters(only), 3)) exported.push(...batch.map((row) => row.id));
+  assert.equal(new Set(pages).size, sales.pagination.total);
+  assert.deepEqual(exported, pages);
 });

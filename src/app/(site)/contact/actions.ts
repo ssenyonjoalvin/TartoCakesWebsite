@@ -4,6 +4,7 @@ import { parseRequestItems, type RequestCake } from "@/lib/request-basket";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { normalizeWhatsAppNumber } from "@/lib/whatsapp";
 import {
   filesFromFormData,
   MAX_QUOTE_IMAGES,
@@ -190,7 +191,7 @@ export async function submitQuoteRequest(
     let knownCustomerId: string | null = null;
     if (email) {
       await prisma.customer.createMany({
-        data: [{ name, email, phone }],
+        data: [{ name, email, phone, phoneKey: normalizeWhatsAppNumber(phone) }],
         skipDuplicates: true,
       });
       const customer = await prisma.customer.findUniqueOrThrow({
@@ -203,7 +204,7 @@ export async function submitQuoteRequest(
     const order = await prisma.$transaction(async (tx) => {
     const customerId =
       knownCustomerId ??
-      (await tx.customer.create({ data: { name, phone, email: null } })).id;
+      (await tx.customer.create({ data: { name, phone, phoneKey: normalizeWhatsAppNumber(phone), email: null } })).id;
 
     return tx.cakeOrder.create({
       data: {

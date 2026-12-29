@@ -164,6 +164,9 @@ model CakeOrder {
   deliveryLocation String?     @db.VarChar(255)
   referenceImages  Json        @default("[]") @db.Json
   status           OrderStatus @default(NEW)
+  /// What the customer agreed to pay, in whole shillings. Empty until known.
+  agreedPrice      Int?
+  payments         Payment[]
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
 
@@ -277,4 +280,92 @@ model Occasion {
 
   @@index([active])
   @@index([sortOrder])
+}
+
+model PaymentMethod {
+  id            String    @id @default(cuid())
+  name          String    @unique
+  /// On: the money stays in cash at hand. Off: someone else holds it.
+  heldByCashier Boolean   @default(false)
+  active        Boolean   @default(true)
+  sortOrder     Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  payments      Payment[]
+  expenses      Expense[]
+
+  @@map("payment_methods")
+}
+
+/// One trading day. The figures below closedAt are saved when it is closed and
+/// never recalculated, so later changes to payment methods cannot alter them.
+model BusinessDay {
+  id              String    @id @default(cuid())
+  /// The Kampala calendar day, as YYYY-MM-DD.
+  date            String    @unique @db.Char(10)
+  /// 1 while open, empty once closed. Being unique, it allows one open day.
+  openSlot        Int?      @unique
+  openingCash     Int
+  openedAt        DateTime  @default(now())
+  openedByName    String
+  reopenedAt      DateTime?
+  reopenedByName  String?
+  closedAt        DateTime?
+  closedByName    String?
+  sales           Int?
+  cashierExpenses Int?
+  otherExpenses   Int?
+  salesNotHeld    Int?
+  expectedCash    Int?
+  countedCash     Int?
+  note            String?   @db.Text
+  salesByMethod   Json?
+  payments        Payment[]
+  expenses        Expense[]
+
+  @@map("business_days")
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  /// Made by the form, so sending the same form twice saves one payment.
+  formId         String        @unique
+  day            BusinessDay   @relation(fields: [dayId], references: [id], onDelete: Restrict)
+  dayId          String
+  method         PaymentMethod @relation(fields: [methodId], references: [id], onDelete: Restrict)
+  methodId       String
+  order          CakeOrder?    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderId        String?
+  amount         Int
+  description    String        @db.VarChar(255)
+  recordedByName String
+  createdAt      DateTime      @default(now())
+  voidedAt       DateTime?
+  voidedByName   String?
+  voidReason     String?       @db.VarChar(255)
+
+  @@index([dayId])
+  @@index([methodId])
+  @@index([orderId])
+  @@map("payments")
+}
+
+model Expense {
+  id             String        @id @default(cuid())
+  formId         String        @unique
+  day            BusinessDay   @relation(fields: [dayId], references: [id], onDelete: Restrict)
+  dayId          String
+  method         PaymentMethod @relation(fields: [methodId], references: [id], onDelete: Restrict)
+  methodId       String
+  amount         Int
+  description    String        @db.VarChar(255)
+  recordedByName String
+  createdAt      DateTime      @default(now())
+  voidedAt       DateTime?
+  voidedByName   String?
+  voidReason     String?       @db.VarChar(255)
+
+  @@index([dayId])
+  @@index([methodId])
+  @@map("expenses")
 }

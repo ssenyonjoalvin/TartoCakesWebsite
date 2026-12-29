@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { calculateDay, parseAmount, totalsByMethod } from '../src/lib/accounting.ts';
+
+const cash = { id: 'cash', name: 'Cash', heldByCashier: true };
+const momo = { id: 'momo', name: 'Mobile Money', heldByCashier: false };
+const mtn = { id: 'mtn', name: 'MTN Merchant Code', heldByCashier: false };
+const entry = (amount, method = cash, voided = false) => ({ amount, method, voided });
+
+test('calculateDay: the worked example from the plan', () => {
+  assert.deepEqual(
+    calculateDay({
+      openingCash: 100_000,
+      payments: [entry(150_000), entry(100_000), entry(200_000, momo), entry(50_000, mtn)],
+      expenses: [entry(80_000)],
+    }),
+    { openingCash: 100_000, sales: 500_000, totalSales: 600_000, cashierExpenses: 80_000, otherExpenses: 0, salesNotHeld: 250_000, cashAtHand: 270_000 }
+  );
+});
+
+test('calculateDay: a day with no entries keeps its opening cash', () => {
+  assert.deepEqual(
+    calculateDay({ openingCash: 40_000, payments: [], expenses: [] }),
+    { openingCash: 40_000, sales: 0, totalSales: 40_000, cashierExpenses: 0, otherExpenses: 0, salesNotHeld: 0, cashAtHand: 40_000 }
+  );
+});
+
+test("calculateDay: the admin's switch decides, not the method's name", () => {
+  const day = (heldByCashier) => calculateDay({ openingCash: 0, payments: [entry(50_000, { ...mtn, heldByCashier })], expenses: [] });
+  assert.equal(day(false).cashAtHand, 0);
+  assert.equal(day(true).cashAtHand, 50_000);
+  assert.equal(day(true).salesNotHeld, 0);
+  const renamed = { id: 'cash', name: 'Mobile Money', heldByCashier: true };
+  assert.equal(calculateDay({ openingCash: 0, payments: [entry(10_000, renamed)], expenses: [] }).cashAtHand, 10_000);
+});
+
+test("calculateDay: spending the supervisor's money leaves the cashier's cash alone", () => {
+  const day = calculateDay({ openingCash: 100_000, payments: [entry(60_000, momo)], expenses: [entry(20_000, momo), entry(5_000)] });
+  assert.equal(day.otherExpenses, 20_000);
+  assert.equal(day.cashierExpenses, 5_000);
+  assert.equal(day.cashAtHand, 95_000);
+});
+
+test('calculateDay: voided entries count nowhere', () => {
+  const day = calculateDay({
+    openingCash: 0,
+    payments: [entry(30_000), entry(99_000, cash, true), entry(99_000, momo, true)],
+    expenses: [entry(1_000), entry(99_000, cash, true), entry(99_000, momo, true)],
+  });
+  assert.deepEqual(day, { openingCash: 0, sales: 30_000, totalSales: 30_000, cashierExpenses: 1_000, otherExpenses: 0, salesNotHeld: 0, cashAtHand: 29_000 });
+});
+
+test('calculateDay: a shortage shows as a negative figure, not zero', () => {
+  assert.equal(calculateDay({ openingCash: 0, payments: [], expenses: [entry(5_000)] }).cashAtHand, -5_000);
+});
+
+test('sales are split by method without voided entries', () => {
+  assert.deepEqual(totalsByMethod([entry(10), entry(20, momo), entry(5), entry(99, momo, true)]), [{ ...cash, total: 15 }, { ...momo, total: 20 }]);
+});
+
+test('amounts are read as whole shillings or refused', () => {
+  for (const [text, amount] of [['50000', 50_000], ['50,000', 50_000], [' UGX 1,250,000 ', 1_250_000], ['0', 0]]) assert.equal(parseAmount(text), amount, text);
+  for (const text of ['', '50.5', '-5', '5,00', '1e5', 'abc', '100000001', null]) assert.equal(parseAmount(text), null, String(text));
+});

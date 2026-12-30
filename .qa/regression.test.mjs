@@ -302,3 +302,12 @@ test('admin screens never show made-up people', () => {
     assert.doesNotMatch(readFileSync(new URL('../src/' + file, import.meta.url), 'utf8'), /demo|@email\.com|\(555\)/i, file);
   }
 });
+
+test('the request drawer never locks scrolling from JavaScript', async () => {
+  // Sending a request replaces the drawer without a "close" event, so a lock
+  // set by script would stay on and freeze the page. The CSS rule cannot.
+  const { readFile } = await import('node:fs/promises');
+  const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
+  assert.doesNotMatch(await read('../src/components/RequestBasket.tsx'), /style\.overflow/);
+  assert.match(await read('../src/app/globals.css'), /body:has\(\.drawer\[open\]\)\s*\{\s*overflow: hidden/);
+});

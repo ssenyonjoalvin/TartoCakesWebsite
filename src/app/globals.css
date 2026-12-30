@@ -144,6 +144,13 @@ body {
   }
 }
 
+/* The page behind an open drawer must not scroll. This is CSS and not a style
+   set by JavaScript, because sending a request replaces the drawer without a
+   "close" event, and nothing would then unlock the page. */
+body:has(.drawer[open]) {
+  overflow: hidden;
+}
+
 .drawer[open] {
   animation: drawer-in 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 }

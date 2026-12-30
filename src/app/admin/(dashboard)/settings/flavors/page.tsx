@@ -6,7 +6,7 @@ import { requireAdminSession } from "@/lib/auth";
 export const metadata: Metadata = { title: "Cake Flavors" };
 
 export default async function FlavorSettingsPage() {
-  await requireAdminSession();
+  await requireAdminSession("catalog.manage");
 
   let items: Awaited<ReturnType<typeof listCatalog>> = [];
   try {

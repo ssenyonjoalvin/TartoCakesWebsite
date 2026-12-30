@@ -9,6 +9,7 @@ import { fitWithin } from '../src/lib/shrink-photo.ts';
 import { firstAdminPassword } from '../prisma/first-admin.ts';
 import { getAuthSecret } from '../src/lib/auth-secret.ts';
 import { paginateItems } from '../src/lib/table-pagination.ts';
+import { canAccess, EDITOR_PERMISSIONS, landingPage, missingForAccounting, parsePermissions, permissionsFor } from '../src/lib/permissions.ts';
 import { notificationReadKey, readNotificationIds } from '../src/lib/notification-read-state.ts';
 
 test('notification read receipts isolate users and record types', () => {
@@ -197,6 +198,59 @@ test('every admin page checks the login before doing anything else', () => {
   }
 });
 
+test('every admin page names the access it needs', () => {
+  const root = new URL('../src/app/admin/(dashboard)/', import.meta.url);
+  // The profile is everyone's own, and settings only forwards to another page.
+  const open = ['profile/page.tsx', 'settings/page.tsx'];
+  for (const file of readdirSync(root, { recursive: true }).map((name) => String(name).replaceAll('\\', '/'))) {
+    if (!/(^|\/)page\.tsx$/.test(file) || open.includes(file)) continue;
+    assert.match(readFileSync(new URL(file, root), 'utf8'), /await requireAdminSession\("[\w.]+"\)/, file);
+  }
+});
+
+test('every admin action and export checks access before touching data', () => {
+  const root = new URL('../src/app/admin/(dashboard)/', import.meta.url);
+  // These act on the signed-in person's own account or check access by type.
+  const own = ['updateOwnProfile', 'updateProfilePhoto', 'removeProfilePhoto', 'markNotificationRead'];
+  let actions = 0;
+  for (const file of readdirSync(root, { recursive: true }).map((name) => String(name).replaceAll('\\', '/'))) {
+    if (!file.endsWith('.ts')) continue;
+    const source = readFileSync(new URL(file, root), 'utf8');
+    if (file.endsWith('route.ts')) {
+      assert.match(source, /canAccess\(session, "[\w.]+"\)/, file);
+      continue;
+    }
+    if (!source.startsWith('"use server"')) continue;
+    for (const part of source.split(/^export async function /m).slice(1)) {
+      const name = part.match(/^\w+/)[0];
+      const check = own.includes(name) ? 'await requireActionAccess(' : 'await requireActionAccess("';
+      assert.ok(part.includes(check), `${file} ${name} has no access check`);
+      assert.equal(part.indexOf('await '), part.indexOf(check), `${file} ${name} awaits something before the check`);
+      actions += 1;
+    }
+  }
+  assert.ok(actions >= 25, `expected the admin actions, found ${actions}`);
+});
+
+test('staff only get the access their role lists', () => {
+  const admin = { role: 'ADMIN', permissions: permissionsFor({ role: 'ADMIN' }) };
+  const editor = { role: 'EDITOR', permissions: permissionsFor({ role: 'EDITOR', staffRole: null }) };
+  const cashier = { role: 'EDITOR', permissions: permissionsFor({ role: 'EDITOR', staffRole: { permissions: ['accounting.record'] } }) };
+  assert.ok(canAccess(admin, 'ADMIN') && canAccess(admin, 'accounting.methods'));
+  assert.deepEqual(editor.permissions, EDITOR_PERMISSIONS);
+  assert.ok(!editor.permissions.some((id) => id.startsWith('accounting.')));
+  assert.ok(canAccess(cashier, 'accounting.record'));
+  for (const needed of ['ADMIN', 'orders.manage', 'customers.view', 'accounting.close']) assert.equal(canAccess(cashier, needed), false);
+  // A damaged or empty role gives nothing, rather than falling back to Editor.
+  assert.deepEqual(permissionsFor({ role: 'EDITOR', staffRole: { permissions: null } }), []);
+  assert.deepEqual(parsePermissions(['ADMIN', 'made.up', 'orders.manage']), ['orders.manage']);
+  assert.equal(landingPage(editor), '/admin');
+  assert.equal(landingPage(cashier), '/admin/accounting');
+  assert.equal(missingForAccounting(['accounting.close']), true);
+  assert.equal(missingForAccounting(['accounting.close', 'accounting.record']), false);
+  assert.equal(landingPage({ role: 'EDITOR', permissions: [] }), '/admin/profile');
+});
+
 test('setup recognises only databases on this computer as local', () => {
   for (const host of ['localhost', '127.0.0.1', '::1']) assert.equal(isLocalDatabase(host), true);
   for (const host of ['db.example.com', 'localhost.example.com', '10.0.0.5', '']) assert.equal(isLocalDatabase(host), false);
@@ -232,6 +286,7 @@ test('table pages stay inside the available range', () => {
 test('exported order text cannot run as a spreadsheet formula', () => {
   assert.equal(csvCell('=HYPERLINK("http://x")'), '"\'=HYPERLINK(""http://x"")"');
   for (const value of ['@SUM(A1)', '-1+1', '+cmd|x']) assert.ok(csvCell(value).startsWith("\"'"), value);
+  assert.equal(csvCell('-5000'), '"-5000"');
   assert.equal(csvCell('+256 700 000 000'), '"+256 700 000 000"');
   assert.equal(csvCell('Happy\nBirthday'), '"Happy Birthday"');
 });
@@ -246,4 +301,13 @@ test('admin screens never show made-up people', () => {
   for (const file of ['app/admin/(dashboard)/customers/page.tsx', 'lib/admin-customers.ts', 'components/admin/CustomerDirectory.tsx']) {
     assert.doesNotMatch(readFileSync(new URL('../src/' + file, import.meta.url), 'utf8'), /demo|@email\.com|\(555\)/i, file);
   }
+});
+
+test('the request drawer never locks scrolling from JavaScript', async () => {
+  // Sending a request replaces the drawer without a "close" event, so a lock
+  // set by script would stay on and freeze the page. The CSS rule cannot.
+  const { readFile } = await import('node:fs/promises');
+  const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
+  assert.doesNotMatch(await read('../src/components/RequestBasket.tsx'), /style\.overflow/);
+  assert.match(await read('../src/app/globals.css'), /body:has\(\.drawer\[open\]\)\s*\{\s*overflow: hidden/);
 });

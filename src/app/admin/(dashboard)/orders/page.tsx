@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import OrderManager from "@/components/admin/OrderManager";
 import { requireAdminSession } from "@/lib/auth";
-import { findOrderPage, getOrdersPage, parseOrderFilter } from "@/lib/admin-orders";
+import { countOrdersByFilter, findOrderPage, getOrdersPage, parseOrderFilter } from "@/lib/admin-orders";
 import {
   pageParam,
   searchParam,
@@ -30,7 +30,7 @@ export default async function AdminOrdersPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireAdminSession();
+  await requireAdminSession("orders.manage");
 
   const params = await searchParams;
   const recordId = textParam(params, "record") || undefined;
@@ -45,9 +45,10 @@ export default async function AdminOrdersPage({
     return getOrdersPage(filter, search, page);
   }
 
-  const [{ orders, pagination }, newInquiries, newToday, pendingQuotes, fulfilledMonth] =
+  const [{ orders, pagination }, counts, newInquiries, newToday, pendingQuotes, fulfilledMonth] =
     await Promise.all([
       loadOrders(),
+      countOrdersByFilter(search),
       prisma.cakeOrder.count({ where: { status: "NEW" } }),
       prisma.cakeOrder.count({
         where: { status: "NEW", createdAt: { gte: startOfToday() } },
@@ -73,6 +74,7 @@ export default async function AdminOrdersPage({
       pagination={pagination}
       filter={filter}
       search={search}
+      counts={counts}
       stats={{
         newInquiries,
         newToday,

@@ -7,7 +7,7 @@ import { requireAdminSession } from "@/lib/auth";
 export const metadata: Metadata = { title: "Business & Delivery" };
 
 export default async function BusinessSettingsPage() {
-  await requireAdminSession();
+  await requireAdminSession("business.manage");
 
   const { business } = await getSiteSettings();
 

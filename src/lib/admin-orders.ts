@@ -18,6 +18,7 @@ const include = {
   customer: { select: { name: true, email: true, phone: true } },
   occasion: { select: { name: true, slug: true } },
   items: { orderBy: { position: "asc" } },
+  payments: { where: { voidedAt: null }, select: { amount: true } },
 } satisfies Prisma.CakeOrderInclude;
 
 type OrderRecord = Prisma.CakeOrderGetPayload<{ include: typeof include }>;
@@ -41,6 +42,31 @@ function statusWhere(filter: OrderFilter): Prisma.CakeOrderWhereInput {
     return { status: { in: ["CONTACTED", "QUOTED", "CONFIRMED"] } };
   }
   return {};
+}
+
+/** How many orders each tab would show for this search. */
+export async function countOrdersByFilter(
+  search: string
+): Promise<Record<OrderFilter, number>> {
+  const groups = await prisma.cakeOrder.groupBy({
+    by: ["status"],
+    where: orderWhere("all", search),
+    _count: { _all: true },
+  });
+  const count = (...statuses: string[]) =>
+    groups.reduce(
+      (sum, group) =>
+        statuses.length === 0 || statuses.includes(group.status)
+          ? sum + group._count._all
+          : sum,
+      0
+    );
+  return {
+    all: count(),
+    new: count("NEW"),
+    responded: count("CONTACTED", "QUOTED", "CONFIRMED"),
+    fulfilled: count("COMPLETED"),
+  };
 }
 
 export function orderWhere(
@@ -94,7 +120,7 @@ function occasionToneFromLabel(label: string): OrderRow["occasionTone"] {
   return "custom";
 }
 
-function orderCode(id: string, status: string) {
+export function orderCode(id: string, status: string) {
   const suffix = id.replace(/\W/g, "").slice(-4).toUpperCase();
   if (status === "NEW" || status === "CONTACTED") return `#INQ-${suffix}`;
   return `#ORD-${suffix}`;
@@ -108,7 +134,7 @@ function asStringArray(value: unknown): string[] {
 }
 
 function toOrderRow(row: OrderRecord, index: number): OrderRow {
-  const occasion = row.occasionOther?.trim() || row.occasion?.name || "Custom";
+  const occasion = row.occasionOther?.trim() || row.occasion?.name || (row.atCounter ? "Walk-in" : "Custom");
 
   return {
     id: row.id,
@@ -135,6 +161,8 @@ function toOrderRow(row: OrderRecord, index: number): OrderRow {
       `${occasion} ${row.occasion?.slug ?? ""}`
     ),
     status: mapUiStatus(row.status),
+    agreedPrice: row.agreedPrice,
+    paid: row.payments.reduce((total, payment) => total + payment.amount, 0),
     message: row.message,
     notes: [
       row.items.length ? requestItemsSummary(row.items) : "",

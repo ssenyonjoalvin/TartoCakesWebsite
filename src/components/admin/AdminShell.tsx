@@ -10,13 +10,13 @@ import AdminNav from "@/components/admin/AdminNav";
 import AdminNotifications from "@/components/admin/AdminNotifications";
 import ProfileAvatar from "@/components/admin/ProfileAvatar";
 import { AdminSearchProvider, useAdminSearch } from "@/components/admin/AdminSearch";
-import type { AdminRole } from "@/generated/prisma/client";
+import type { Access } from "@/lib/permissions";
 import type { AdminNotificationSummary } from "@/lib/admin-notifications";
 
 type Props = {
   name: string;
   email: string;
-  role: AdminRole;
+  access: Access;
   avatarUrl: string | null;
   notifications: AdminNotificationSummary;
   children: React.ReactNode;
@@ -32,6 +32,10 @@ function searchPlaceholder(pathname: string) {
   if (pathname.startsWith("/admin/products")) return "Search products...";
   if (pathname.startsWith("/admin/media")) return "Search media...";
   if (pathname.startsWith("/admin/reviews")) return "Search reviews...";
+  if (pathname.startsWith("/admin/accounting/sales")) return "Search sales...";
+  if (pathname.startsWith("/admin/accounting/expenses")) return "Search expenses...";
+  if (pathname.startsWith("/admin/accounting/debtors")) return "Search debtors...";
+  if (pathname.startsWith("/admin/accounting")) return "Search entries...";
   return "Search...";
 }
 
@@ -47,11 +51,11 @@ function SidebarBrand() {
 }
 
 function SidebarContent({
-  role,
+  access,
   notifications,
   onNavigate,
 }: {
-  role: AdminRole;
+  access: Access;
   notifications: AdminNotificationSummary;
   onNavigate?: () => void;
 }) {
@@ -61,7 +65,7 @@ function SidebarContent({
         <SidebarBrand />
       </div>
       <AdminNav
-        role={role}
+        access={access}
         newInquiries={notifications.newInquiries}
         pendingReviews={notifications.pendingReviews}
         onNavigate={onNavigate}
@@ -83,7 +87,7 @@ export default function AdminShell(props: Props) {
 
 function AdminShellLayout({
   name,
-  role,
+  access,
   avatarUrl,
   notifications,
   children,
@@ -111,7 +115,7 @@ function AdminShellLayout({
     <div className="fixed inset-0 flex h-dvh overflow-hidden overscroll-none bg-[#F4F4F5] text-tarto-ink">
       <AdminSessionGuard />
       <aside className="hidden h-full w-[260px] shrink-0 flex-col overflow-y-auto overscroll-none border-r border-[#E8E8E8] bg-[#FAFAFA] lg:flex">
-        <SidebarContent role={role} notifications={notifications} />
+        <SidebarContent access={access} notifications={notifications} />
       </aside>
 
       {menuOpen ? (
@@ -124,7 +128,7 @@ function AdminShellLayout({
           />
           <aside className="relative flex h-full w-[min(280px,88vw)] flex-col overflow-y-auto overscroll-none bg-[#FAFAFA] shadow-2xl">
             <SidebarContent
-              role={role}
+              access={access}
               notifications={notifications}
               onNavigate={() => setMenuOpen(false)}
             />
@@ -177,7 +181,9 @@ function AdminShellLayout({
             </div>
 
             <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-              <AdminNotifications summary={notifications} />
+              {notifications.showInquiries || notifications.showReviews ? (
+                <AdminNotifications summary={notifications} />
+              ) : null}
               <Link
                 href="/contact"
                 aria-label="Help"

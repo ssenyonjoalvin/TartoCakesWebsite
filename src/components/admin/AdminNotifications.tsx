@@ -137,23 +137,23 @@ export default function AdminNotifications({
             <p role="alert" className="px-4 py-3 text-sm text-tarto-red">{readError}</p>
           ) : null}
 
-          <div className="grid grid-cols-2 gap-px border-t border-[#F0F0F0] bg-[#F0F0F0]">
-            <Link
+          <div className="flex gap-px border-t border-[#F0F0F0] bg-[#F0F0F0]">
+            {summary.showInquiries ? <Link
               href="/admin/orders"
               onClick={() => setOpen(false)}
-              className="bg-white px-3 py-2.5 text-center text-xs font-semibold text-[#555] transition hover:bg-[#F7F7F7] hover:text-tarto-red"
+              className="flex-1 bg-white px-3 py-2.5 text-center text-xs font-semibold text-[#555] transition hover:bg-[#F7F7F7] hover:text-tarto-red"
             >
               Inquiries
               {summary.unreadInquiries > 0 ? ` (${summary.unreadInquiries})` : ""}
-            </Link>
-            <Link
+            </Link> : null}
+            {summary.showReviews ? <Link
               href="/admin/reviews"
               onClick={() => setOpen(false)}
-              className="bg-white px-3 py-2.5 text-center text-xs font-semibold text-[#555] transition hover:bg-[#F7F7F7] hover:text-tarto-red"
+              className="flex-1 bg-white px-3 py-2.5 text-center text-xs font-semibold text-[#555] transition hover:bg-[#F7F7F7] hover:text-tarto-red"
             >
               Reviews
               {summary.unreadReviews > 0 ? ` (${summary.unreadReviews})` : ""}
-            </Link>
+            </Link> : null}
           </div>
         </div>
       ) : null}

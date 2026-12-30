@@ -6,18 +6,23 @@ import { prisma } from "@/lib/prisma";
 import { verifyPassword } from "@/lib/password";
 import { ADMIN_SESSION_COOKIE } from "@/lib/admin-session-cookie";
 import { getAuthSecret } from "@/lib/auth-secret";
-import type { AdminRole } from "@/generated/prisma/client";
+import {
+  canAccess,
+  landingPage,
+  permissionsFor,
+  type Access,
+  type Permission,
+} from "@/lib/permissions";
 
 export { ADMIN_SESSION_COOKIE };
 
 const SESSION_DAYS = 1;
 const SESSION_DAYS_REMEMBERED = 30;
 
-export type AdminSession = {
+export type AdminSession = Access & {
   id: string;
   email: string;
   name: string;
-  role: AdminRole;
   avatarUrl: string | null;
 };
 
@@ -36,13 +41,7 @@ export async function verifyAdminCredentials(email: string, password: string) {
     data: { lastLoginAt: new Date() },
   });
 
-  return {
-    id: user.id,
-    email: user.email,
-    name: user.name,
-    role: user.role,
-    avatarUrl: user.avatarUrl,
-  } satisfies AdminSession;
+  return { id: user.id };
 }
 
 function sign(value: string) {
@@ -125,16 +124,23 @@ export async function destroyUserSessions(userId: string) {
  * A check in the layout is not enough: Next.js renders the layout and the page
  * separately, so the page's data is still sent even when the layout redirects.
  *
- * Pass "ADMIN" for pages that editors must not see.
+ * Pass the permission the page needs, or "ADMIN" for full admins only. With
+ * neither, anyone who is signed in may open it.
  */
 export async function requireAdminSession(
-  role?: AdminRole
+  needed?: "ADMIN" | Permission
 ): Promise<AdminSession> {
   const session = await getAdminSession();
   if (!session) redirect("/admin/login");
-  if (role && session.role !== role) redirect("/admin");
+  if (needed && !canAccess(session, needed)) redirect(landingPage(session));
   return session;
 }
+
+/**
+ * The same gate for server actions. Anyone can call an action directly, so
+ * hiding its button is not enough: call this first in every exported action.
+ */
+export const requireActionAccess = requireAdminSession;
 
 export const getAdminSession = cache(async (): Promise<AdminSession | null> => {
   const store = await cookies();
@@ -143,7 +149,7 @@ export const getAdminSession = cache(async (): Promise<AdminSession | null> => {
 
   const session = await prisma.adminSession.findUnique({
     where: { id: sessionId },
-    include: { user: true },
+    include: { user: { include: { staffRole: true } } },
   });
 
   if (!session) return null;
@@ -163,6 +169,7 @@ export const getAdminSession = cache(async (): Promise<AdminSession | null> => {
     email: session.user.email,
     name: session.user.name,
     role: session.user.role,
+    permissions: permissionsFor(session.user),
     avatarUrl: session.user.avatarUrl,
   };
 });

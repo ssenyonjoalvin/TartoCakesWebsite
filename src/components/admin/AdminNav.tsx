@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useId, useState, type ReactNode } from "react";
-import type { AdminRole } from "@/generated/prisma/client";
+import { canAccess, type Access, type Permission } from "@/lib/permissions";
 
 type NavItem = {
   href: string;
+  /** Has pages below it with their own link, so match this address only. */
+  exact?: boolean;
   label: string;
-  adminOnly?: boolean;
+  /** Without this, everyone who is signed in sees the link. */
+  needs?: "ADMIN" | Permission;
   badge?: "inquiries" | "reviews";
   icon: ReactNode;
 };
@@ -70,6 +73,19 @@ const icons = {
       <path d="M12 3.6 14.5 9l6 .7-4.4 4 1.2 5.9L12 16.8 6.7 19.6l1.2-5.9L3.5 9.7 9.5 9 12 3.6Z" />
     </svg>
   ),
+  cash: (
+    <svg viewBox="0 0 24 24" className={iconClass} fill="none" stroke="currentColor" strokeWidth="1.8">
+      <rect x="3" y="6" width="18" height="12" rx="2" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M6.5 9.5v5M17.5 9.5v5" />
+    </svg>
+  ),
+  days: (
+    <svg viewBox="0 0 24 24" className={iconClass} fill="none" stroke="currentColor" strokeWidth="1.8">
+      <rect x="4" y="5" width="16" height="15" rx="2" />
+      <path d="M4 10h16M8 3v4M16 3v4M8 14h8" />
+    </svg>
+  ),
   settings: (
     <svg viewBox="0 0 24 24" className={iconClass} fill="none" stroke="currentColor" strokeWidth="1.8">
       <circle cx="12" cy="12" r="3" />
@@ -86,43 +102,55 @@ type NavGroup = {
 };
 
 const dailyItems: NavItem[] = [
-  { href: "/admin", label: "Dashboard", icon: icons.dashboard },
-  { href: "/admin/orders", label: "Orders & Inquiries", badge: "inquiries", icon: icons.orders },
-  { href: "/admin/customers", label: "Customers", icon: icons.customers },
-  { href: "/admin/reviews", label: "Cake Reviews", badge: "reviews", icon: icons.reviews },
+  { href: "/admin", needs: "dashboard.view", label: "Dashboard", icon: icons.dashboard },
+  { href: "/admin/orders", needs: "orders.manage", label: "Orders & Inquiries", badge: "inquiries", icon: icons.orders },
+  { href: "/admin/customers", needs: "customers.view", label: "Customers", icon: icons.customers },
+  { href: "/admin/reviews", needs: "reviews.manage", label: "Cake Reviews", badge: "reviews", icon: icons.reviews },
 ];
 
 const groups: NavGroup[] = [
   {
+    id: "accounting", label: "Accounting", icon: icons.cash,
+    items: [
+      { href: "/admin/accounting", exact: true, needs: "accounting.record", label: "Daily Cash", icon: icons.cash },
+      { href: "/admin/accounting/sales", needs: "accounting.reports", label: "Sales", icon: icons.cash },
+      { href: "/admin/accounting/expenses", needs: "accounting.reports", label: "Expenses", icon: icons.cash },
+      { href: "/admin/accounting/debtors", needs: "accounting.record", label: "Debtors", icon: icons.customers },
+      { href: "/admin/accounting/history", needs: "accounting.reports", label: "Past Days", icon: icons.days },
+    ],
+  },
+  {
     id: "catalog", label: "Cake Catalog", icon: icons.products,
     items: [
-      { href: "/admin/products", label: "Cakes", icon: icons.products },
-      { href: "/admin/settings/flavors", label: "Flavors", icon: icons.settings },
-      { href: "/admin/settings/sizes", label: "Sizes", icon: icons.settings },
-      { href: "/admin/settings/occasions", label: "Occasions", icon: icons.settings },
+      { href: "/admin/products", needs: "catalog.manage", label: "Cakes", icon: icons.products },
+      { href: "/admin/settings/flavors", needs: "catalog.manage", label: "Flavors", icon: icons.settings },
+      { href: "/admin/settings/sizes", needs: "catalog.manage", label: "Sizes", icon: icons.settings },
+      { href: "/admin/settings/occasions", needs: "catalog.manage", label: "Occasions", icon: icons.settings },
     ],
   },
   {
     id: "content", label: "Website Content", icon: icons.blog,
     items: [
-      { href: "/admin/blog", label: "Blog Posts", icon: icons.blog },
-      { href: "/admin/media", label: "Media Library", icon: icons.media },
-      { href: "/admin/settings/faq", label: "FAQs", icon: icons.settings },
+      { href: "/admin/blog", needs: "content.manage", label: "Blog Posts", icon: icons.blog },
+      { href: "/admin/media", needs: "content.manage", label: "Media Library", icon: icons.media },
+      { href: "/admin/settings/faq", needs: "content.manage", label: "FAQs", icon: icons.settings },
     ],
   },
   {
     id: "settings", label: "Settings", icon: icons.settings,
     items: [
-      { href: "/admin/settings/business", label: "Business & Delivery", icon: icons.settings },
-      { href: "/admin/settings/whatsapp", label: "WhatsApp Ordering", adminOnly: true, icon: icons.settings },
-      { href: "/admin/users", label: "Staff Accounts", adminOnly: true, icon: icons.users },
+      { href: "/admin/settings/business", needs: "business.manage", label: "Business & Delivery", icon: icons.settings },
+      { href: "/admin/settings/whatsapp", label: "WhatsApp Ordering", needs: "ADMIN", icon: icons.settings },
+      { href: "/admin/users", label: "Staff Accounts", needs: "ADMIN", icon: icons.users },
+      { href: "/admin/settings/payment-methods", label: "Payment Methods", needs: "accounting.methods", icon: icons.cash },
+      { href: "/admin/settings/roles", label: "Staff Roles", needs: "ADMIN", icon: icons.users },
       { href: "/admin/profile", label: "My Profile", icon: icons.customers },
     ],
   },
 ];
 
-function isActive(pathname: string, href: string) {
-  return pathname === href || (href !== "/admin" && pathname.startsWith(`${href}/`));
+function isActive(pathname: string, { href, exact }: NavItem) {
+  return pathname === href || (!exact && href !== "/admin" && pathname.startsWith(`${href}/`));
 }
 
 function navClass(active: boolean) {
@@ -132,21 +160,23 @@ function navClass(active: boolean) {
 }
 
 export default function AdminNav({
-  role, newInquiries = 0, pendingReviews = 0, onNavigate,
+  access, newInquiries = 0, pendingReviews = 0, onNavigate,
 }: {
-  role: AdminRole;
+  access: Access;
   newInquiries?: number;
   pendingReviews?: number;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
+  const visible = (item: NavItem) => !item.needs || canAccess(access, item.needs);
+  const daily = dailyItems.filter(visible);
   const navId = useId();
   const [expanded, setExpanded] = useState<{ pathname: string; groups: Record<string, boolean> }>({ pathname, groups: {} });
   // On navigation, reveal the current page without requiring another click.
   const overrides = expanded.pathname === pathname ? expanded.groups : {};
 
   function renderLink(item: NavItem, nested = false) {
-    const active = isActive(pathname, item.href);
+    const active = isActive(pathname, item);
     const count = item.badge === "inquiries" ? newInquiries : item.badge === "reviews" ? pendingReviews : 0;
     return (
       <Link key={item.href} href={item.href} onClick={onNavigate}
@@ -166,12 +196,17 @@ export default function AdminNav({
 
   return (
     <nav aria-label="Admin navigation" className="flex flex-1 flex-col px-3 py-4">
-      <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-[#777]">Daily Work</p>
-      <div className="space-y-1">{dailyItems.map((item) => renderLink(item))}</div>
+      {daily.length > 0 ? (
+        <>
+          <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-[#777]">Daily Work</p>
+          <div className="space-y-1">{daily.map((item) => renderLink(item))}</div>
+        </>
+      ) : null}
       <div className="mt-5 space-y-1 border-t border-[#EAEAEA] pt-4">
         {groups.map((group) => {
-          const items = group.items.filter((item) => !item.adminOnly || role === "ADMIN");
-          const active = items.some((item) => isActive(pathname, item.href));
+          const items = group.items.filter(visible);
+          if (items.length === 0) return null;
+          const active = items.some((item) => isActive(pathname, item));
           const open = overrides[group.id] ?? active;
           const panelId = `${navId}-${group.id}`;
           return (

@@ -1,9 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getAdminSession } from "@/lib/auth";
+import { requireActionAccess } from "@/lib/auth";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import {
   avatarFromFormData,
@@ -25,8 +24,7 @@ export async function updateOwnProfile(
   _prev: ProfileFormState,
   formData: FormData
 ): Promise<ProfileFormState> {
-  const session = await getAdminSession();
-  if (!session) redirect("/admin/login");
+  const session = await requireActionAccess();
 
   const name = String(formData.get("name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
@@ -84,8 +82,7 @@ export async function updateProfilePhoto(
   _prev: PhotoFormState,
   formData: FormData
 ): Promise<PhotoFormState> {
-  const session = await getAdminSession();
-  if (!session) redirect("/admin/login");
+  const session = await requireActionAccess();
 
   const file = avatarFromFormData(formData);
   if (!file) return { error: "Choose an image to upload." };
@@ -117,8 +114,7 @@ export async function updateProfilePhoto(
 }
 
 export async function removeProfilePhoto(): Promise<PhotoFormState> {
-  const session = await getAdminSession();
-  if (!session) redirect("/admin/login");
+  const session = await requireActionAccess();
 
   const user = await prisma.adminUser.findUnique({
     where: { id: session.id },

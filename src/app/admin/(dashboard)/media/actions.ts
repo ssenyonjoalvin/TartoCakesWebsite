@@ -1,9 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getAdminSession } from "@/lib/auth";
+import { requireActionAccess } from "@/lib/auth";
 import {
   deleteMediaFile,
   filesFromFormData,
@@ -16,17 +15,11 @@ export type MediaFormState = {
   success?: string;
 };
 
-async function requireSession() {
-  const session = await getAdminSession();
-  if (!session) redirect("/admin/login");
-  return session;
-}
-
 export async function uploadMedia(
   _prev: MediaFormState,
   formData: FormData
 ): Promise<MediaFormState> {
-  await requireSession();
+  await requireActionAccess("content.manage");
 
   const files = filesFromFormData(formData);
   if (files.length === 0) {
@@ -63,7 +56,7 @@ export async function uploadMedia(
 }
 
 export async function deleteMedia(formData: FormData): Promise<void> {
-  await requireSession();
+  await requireActionAccess("content.manage");
 
   const url = String(formData.get("url") ?? "").trim();
   if (!url) return;

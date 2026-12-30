@@ -12,13 +12,13 @@ export default async function AdminDashboardLayout({
   // Protects this layout's own data only. Every page must check for itself.
   const session = await requireAdminSession();
 
-  const notifications = await getAdminNotifications(session.id);
+  const notifications = await getAdminNotifications(session);
 
   return (
     <AdminShell
       name={session.name}
       email={session.email}
-      role={session.role}
+      access={{ role: session.role, permissions: session.permissions }}
       avatarUrl={session.avatarUrl}
       notifications={notifications}
     >

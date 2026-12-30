@@ -16,8 +16,7 @@ export default function RequestBasket({cakes,occasions,sizes,flavors}:{cakes:{na
  function show(cake?:RequestCake) {
   trigger.current=document.activeElement as HTMLElement;
   requestBasket.open(cake);
-  dialog.current?.showModal();
-  document.body.style.overflow="hidden";
+  dialog.current?.showModal(); // globals.css stops the page scrolling while it is open.
  }
  // Slides the drawer back to the screen edge, then closes the dialog.
  // (Toggling a class directly avoids a React re-render for a pure animation.)
@@ -72,7 +71,7 @@ export default function RequestBasket({cakes,occasions,sizes,flavors}:{cakes:{na
   <span className="rotate-180 text-[10px] font-bold sm:text-xs uppercase tracking-[0.15em] [writing-mode:vertical-rl]">Request</span>
   {count>0?<span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1 text-[11px] font-bold text-tarto-red" aria-hidden>{count}</span>:null}
  </button>
- <dialog ref={dialog} aria-labelledby="request-title" onClick={backdropClick} onCancel={e=>{e.preventDefault();closePanel();}} onClose={()=>{document.body.style.overflow="";trigger.current?.focus();}} className="drawer fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-[calc(100%-2.75rem)] max-w-2xl overflow-visible bg-white p-0 shadow-2xl backdrop:bg-black/40">
+ <dialog ref={dialog} aria-labelledby="request-title" onClick={backdropClick} onCancel={e=>{e.preventDefault();closePanel();}} onClose={()=>trigger.current?.focus()} className="drawer fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-[calc(100%-2.75rem)] max-w-2xl overflow-visible bg-white p-0 shadow-2xl backdrop:bg-black/40">
   <div data-drawer-scroll className="h-full overflow-y-auto overscroll-contain p-5 sm:p-8">
    <div className="flex items-center justify-between gap-3"><h2 id="request-title" className="text-2xl font-bold">Your Cake Request</h2><button type="button" onClick={closePanel} aria-label="Close" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-tarto-ink/70 transition hover:bg-tarto-cream hover:text-tarto-red"><svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current stroke-2" aria-hidden><path d="M6 6l12 12M18 6 6 18" strokeLinecap="round"/></svg></button></div>
    <Suspense fallback={<p>Loading form...</p>}><ContactForm cakes={cakes} occasions={occasions} sizes={sizes} flavors={flavors} basketItems={items} resetSignal={opens} cakesStep={cakesStep} onAddCake={()=>setItems(current=>[...current,blank()])} canAddCake={items.length<MAX_REQUEST_ITEMS}/></Suspense>

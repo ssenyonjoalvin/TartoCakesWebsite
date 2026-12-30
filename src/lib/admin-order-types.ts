@@ -12,6 +12,9 @@ export type OrderRow = {
   occasion: string;
   occasionTone: "wedding" | "birthday" | "corporate" | "anniversary" | "custom";
   status: OrderUiStatus;
+  /** What the customer agreed to pay, or null until it is known. */
+  agreedPrice: number | null;
+  paid: number;
   message: string;
   notes: string;
   cakeName: string | null;

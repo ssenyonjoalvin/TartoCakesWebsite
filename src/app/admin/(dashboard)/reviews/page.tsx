@@ -71,7 +71,7 @@ export default async function AdminReviewsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireAdminSession();
+  await requireAdminSession("reviews.manage");
 
   const params = await searchParams;
   const recordId = textParam(params, "record") || undefined;
@@ -96,8 +96,24 @@ export default async function AdminReviewsPage({
     return { rows, pagination };
   }
 
-  const [{ rows, pagination }, pending, approved, hidden] = await Promise.all([
+  /** How many reviews each tab would show for this search. */
+  async function countByFilter(): Promise<Record<ReviewFilter, number>> {
+    const groups = await prisma.cakeReview.groupBy({
+      by: ["status"],
+      where: reviewWhere("all", search),
+      _count: { _all: true },
+    });
+    const counts = { all: 0, PENDING: 0, APPROVED: 0, HIDDEN: 0 };
+    for (const { status, _count } of groups) {
+      counts[status] = _count._all;
+      counts.all += _count._all;
+    }
+    return counts;
+  }
+
+  const [{ rows, pagination }, counts, pending, approved, hidden] = await Promise.all([
     loadReviews(),
+    countByFilter(),
     prisma.cakeReview.count({ where: { status: "PENDING" } }),
     prisma.cakeReview.count({ where: { status: "APPROVED" } }),
     prisma.cakeReview.count({ where: { status: "HIDDEN" } }),
@@ -130,6 +146,7 @@ export default async function AdminReviewsPage({
       pagination={pagination}
       filter={filter}
       search={search}
+      counts={counts}
       stats={{ pending, approved, hidden }}
     />
   );

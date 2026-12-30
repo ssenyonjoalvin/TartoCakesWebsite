@@ -1,8 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { formatPrice } from "@/data/cakes";
+import AdminTable, { Amount, StatusBadge, subText } from "@/components/admin/table/AdminTable";
 import DashboardPeriodFilter from "@/components/admin/DashboardPeriodFilter";
 import DashboardCakeSchedule from "@/components/admin/DashboardCakeSchedule";
+import type { SalesBucket } from "@/lib/dashboard-sales";
 import {
   type DashboardData,
   type DashboardPeriod,
@@ -12,23 +14,15 @@ type Props = {
   userName: string;
   data: DashboardData;
   period: DashboardPeriod;
+  canSeeDebtors: boolean;
 };
 
-const statusStyles = {
-  pending: "bg-[#F3E0A8] text-[#7A5A12]",
-  progress: "bg-[#E8EEF6] text-[#4A5F7A]",
-  delivered: "bg-[#E8F5EC] text-[#2F6B45]",
-  cancelled: "bg-[#F5E8E8] text-[#8A4A4A]",
-};
-
-function initials(name: string) {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
+const statusTones = {
+  pending: "wait",
+  progress: "info",
+  delivered: "good",
+  cancelled: "bad",
+} as const;
 
 function DonutChart({
   segments,
@@ -105,7 +99,7 @@ function DonutChart({
   );
 }
 
-function SalesChart({ buckets }: { buckets: DashboardData["salesBuckets"] }) {
+function SalesChart({ buckets }: { buckets: SalesBucket[] }) {
   const maxValue = Math.max(...buckets.map((bucket) => bucket.revenue), 1);
   const columnClass =
     buckets.length <= 5
@@ -121,7 +115,7 @@ function SalesChart({ buckets }: { buckets: DashboardData["salesBuckets"] }) {
       <div className="mb-4 flex items-center gap-4 text-xs text-[#777]">
         <span className="flex items-center gap-2">
           <span className="h-2.5 w-2.5 rounded-sm bg-tarto-yellow" />
-          Completed cake sales
+          Money received, from walk-ins and orders
         </span>
       </div>
       <div className={`grid h-56 items-end gap-2 sm:gap-4 ${columnClass}`}>
@@ -145,10 +139,10 @@ function SalesChart({ buckets }: { buckets: DashboardData["salesBuckets"] }) {
   );
 }
 
-export default function DashboardOverview({ userName, data, period }: Props) {
+export default function DashboardOverview({ userName, data, period, canSeeDebtors }: Props) {
   const conversionRate =
-    data.totalInquiries > 0
-      ? Math.round((data.completedOrders / data.totalInquiries) * 100)
+    data.websiteInquiries > 0
+      ? Math.round((data.websiteCompleted / data.websiteInquiries) * 100)
       : 0;
 
   const periodSummary =
@@ -159,6 +153,8 @@ export default function DashboardOverview({ userName, data, period }: Props) {
         : period === "month"
           ? "this month"
           : "this year";
+
+  const { money } = data;
 
   return (
     <div className="space-y-6">
@@ -182,7 +178,7 @@ export default function DashboardOverview({ userName, data, period }: Props) {
         </div>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-3">
+      <div className={`grid gap-4 sm:grid-cols-2 ${money ? "xl:grid-cols-4" : ""}`}>
         <div className="rounded-2xl border border-[#EBEBEB] bg-white p-5 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
           <p className="text-sm font-semibold text-[#777]">Order completion rate</p>
           <div className="mt-3 flex items-end justify-between gap-3">
@@ -206,45 +202,48 @@ export default function DashboardOverview({ userName, data, period }: Props) {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#EBEBEB] bg-white p-5 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
-          <p className="text-sm font-semibold text-[#777]">Estimated revenue</p>
-          <div className="mt-3 flex items-end justify-between gap-3">
-            <p className="text-3xl font-bold text-[#2B2B2B] sm:text-4xl">
-              {formatPrice(data.revenuePeriod)}
-            </p>
-          </div>
-          <p className="mt-3 text-sm text-[#777]">
-            {data.revenueDelta >= 0 ? "+" : ""}
-            {formatPrice(Math.abs(data.revenueDelta))}{" "}
-            {data.revenueDelta >= 0 ? "more" : "less"} {data.comparisonLabel}
-          </p>
-          <div className="mt-4 flex h-10 items-end gap-1">
-            {data.salesBuckets.slice(-6).map((bucket, index) => {
-              const max = Math.max(...data.salesBuckets.map((item) => item.revenue), 1);
-              return (
-                <div
-                  key={`${bucket.label}-${index}`}
-                  className="flex-1 rounded-t-sm bg-tarto-red/80"
-                  style={{
-                    height: `${(bucket.revenue / max) * 100}%`,
-                    minHeight: bucket.revenue ? 6 : 2,
-                  }}
-                />
-              );
-            })}
-          </div>
-        </div>
+        {money ? (
+          <>
+            <div className="rounded-2xl border border-[#EBEBEB] bg-white p-5 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
+              <p className="text-sm font-semibold text-[#777]">Sales</p>
+              <p className="mt-3 text-2xl font-bold text-[#2B2B2B]">{formatPrice(money.sales.total)}</p>
+              <p className="mt-2 text-sm text-[#6B6B6B]">
+                {formatPrice(Math.abs(money.sales.change))}{" "}
+                {money.sales.change >= 0 ? "more" : "less"} {data.comparisonLabel}
+              </p>
+              <p className="mt-3 border-t border-[#F0F0F0] pt-3 text-sm text-[#444]">
+                <strong>{formatPrice(money.sales.walkIns.amount)}</strong> from{" "}
+                {money.sales.walkIns.count.toLocaleString("en-UG")} walk-in{" "}
+                {money.sales.walkIns.count === 1 ? "sale" : "sales"}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[#EBEBEB] bg-white p-5 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
+              <p className="text-sm font-semibold text-[#777]">Still owed to you</p>
+              <p className="mt-3 text-2xl font-bold text-[#2B2B2B]">{formatPrice(money.debts.owed)}</p>
+              <p className="mt-2 text-sm text-[#6B6B6B]">
+                On {money.debts.count.toLocaleString("en-UG")}{" "}
+                {money.debts.count === 1 ? "order" : "orders"}, from any date
+              </p>
+              {canSeeDebtors && money.debts.count > 0 ? (
+                <Link href="/admin/accounting/debtors" className="mt-3 inline-flex text-sm font-semibold text-tarto-red hover:underline">
+                  See debtors
+                </Link>
+              ) : null}
+            </div>
+          </>
+        ) : null}
 
         <div className="rounded-2xl border border-[#EBEBEB] bg-white p-5 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
-          <p className="text-sm font-semibold text-[#777]">Order conversion</p>
+          <p className="text-sm font-semibold text-[#777]">Website orders completed</p>
           <div className="mt-3 flex items-end justify-between gap-3">
             <p className="text-4xl font-bold text-[#2B2B2B]">{conversionRate}%</p>
           </div>
           <div className="mt-4 space-y-2">
             <div>
               <div className="mb-1 flex justify-between text-xs text-[#777]">
-                <span>Inquiries</span>
-                <span>{data.totalInquiries.toLocaleString()}</span>
+                <span>Website inquiries</span>
+                <span>{data.websiteInquiries.toLocaleString()}</span>
               </div>
               <div className="h-2 rounded-full bg-[#E8EEF6]">
                 <div className="h-full w-full rounded-full bg-[#5B6B8C]" />
@@ -253,7 +252,7 @@ export default function DashboardOverview({ userName, data, period }: Props) {
             <div>
               <div className="mb-1 flex justify-between text-xs text-[#777]">
                 <span>Completed orders</span>
-                <span>{data.completedOrders.toLocaleString()}</span>
+                <span>{data.websiteCompleted.toLocaleString()}</span>
               </div>
               <div className="h-2 rounded-full bg-[#F0F0F0]">
                 <div
@@ -268,17 +267,20 @@ export default function DashboardOverview({ userName, data, period }: Props) {
 
       <DashboardCakeSchedule items={data.scheduleItems} />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <div className="rounded-2xl border border-[#EBEBEB] bg-white p-5 shadow-[0_8px_30px_rgba(0,0,0,0.03)] sm:p-6">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-lg font-bold text-[#2B2B2B]">
-              Cake sales
-            </h2>
+      <div className={`grid gap-4 ${money ? "xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]" : ""}`}>
+        {money ? (
+          <div className="rounded-2xl border border-[#EBEBEB] bg-white p-5 shadow-[0_8px_30px_rgba(0,0,0,0.03)] sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-lg font-bold text-[#2B2B2B]">Sales</h2>
+              <Link href="/admin/accounting/sales" className="text-sm font-semibold text-tarto-red hover:underline">
+                See every sale
+              </Link>
+            </div>
+            <div className="mt-5">
+              <SalesChart buckets={money.sales.buckets} />
+            </div>
           </div>
-          <div className="mt-5">
-            <SalesChart buckets={data.salesBuckets} />
-          </div>
-        </div>
+        ) : null}
 
         <div className="rounded-2xl border border-[#EBEBEB] bg-white p-5 shadow-[0_8px_30px_rgba(0,0,0,0.03)] sm:p-6">
           <h2 className="text-lg font-bold text-[#2B2B2B]">Occasions</h2>
@@ -305,62 +307,26 @@ export default function DashboardOverview({ userName, data, period }: Props) {
               View all
             </Link>
           </div>
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-[#F5F5F5] text-xs font-semibold uppercase tracking-wide text-[#9A9A9A]">
-                  <th className="px-5 py-3">Order ID</th>
-                  <th className="px-5 py-3">Customer</th>
-                  <th className="px-5 py-3">Category</th>
-                  <th className="px-5 py-3">Value</th>
-                  <th className="px-5 py-3">Needed by</th>
-                  <th className="px-5 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.recentOrders.length > 0 ? (
-                  data.recentOrders.map((order) => (
-                    <tr key={order.id} className="border-b border-[#F8F8F8] last:border-0">
-                      <td className="px-5 py-4 font-semibold text-[#2B2B2B]">{order.code}</td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-3">
-                          <span
-                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${order.avatarTone}`}
-                          >
-                            {initials(order.name)}
-                          </span>
-                          <div>
-                            <p className="font-semibold text-[#2B2B2B]">{order.name}</p>
-                            <p className="text-xs text-[#888]">{order.email}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 text-[#555]">{order.occasion}</td>
-                      <td className="px-5 py-4 font-semibold text-[#2B2B2B]">
-                        {order.value ? formatPrice(order.value) : "—"}
-                      </td>
-                      <td className="px-5 py-4 text-[#555]">
-                        {order.eventDateLabel ?? "—"}
-                      </td>
-                      <td className="px-5 py-4">
-                        <span
-                          className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusStyles[order.statusTone]}`}
-                        >
-                          {order.statusLabel}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={6} className="px-5 py-10 text-center text-[#888]">
-                      No orders in this period yet.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+          <AdminTable
+            className="p-3"
+            headings={["Order", "Customer", "Value", "Needed by"]}
+            empty={data.recentOrders.length === 0 ? "No orders in this period yet." : null}
+          >
+            {data.recentOrders.map((order) => (
+              <tr key={order.id}>
+                <td className="whitespace-nowrap">
+                  <p className="mb-0.5 font-semibold text-[#2B2B2B]">{order.code}</p>
+                  <StatusBadge tone={statusTones[order.statusTone]}>{order.statusLabel}</StatusBadge>
+                </td>
+                <td>
+                  <p className="font-semibold text-[#2B2B2B]">{order.name}</p>
+                  <p className={subText}>{order.occasion}</p>
+                </td>
+                <td>{order.value ? <Amount value={order.value} /> : "—"}</td>
+                <td className="whitespace-nowrap">{order.eventDateLabel ?? "—"}</td>
+              </tr>
+            ))}
+          </AdminTable>
         </div>
 
         <div className="rounded-2xl border border-[#EBEBEB] bg-white p-5 shadow-[0_8px_30px_rgba(0,0,0,0.03)] sm:p-6">

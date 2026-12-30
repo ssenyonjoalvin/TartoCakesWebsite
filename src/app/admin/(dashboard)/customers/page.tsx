@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import CustomerDirectory from "@/components/admin/CustomerDirectory";
-import { getCustomersPage, parseCustomerFilter } from "@/lib/admin-customers";
+import { countCustomersByFilter, getCustomersPage, parseCustomerFilter } from "@/lib/admin-customers";
 import {
   pageParam,
   searchParam,
@@ -16,17 +16,16 @@ export default async function AdminCustomersPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireAdminSession();
+  await requireAdminSession("customers.view");
 
   const params = await searchParams;
   const filter = parseCustomerFilter(textParam(params, "status"));
   const search = searchParam(params);
   // A failed read must show the error page, never made-up or missing customers.
-  const { customers, pagination } = await getCustomersPage(
-    filter,
-    search,
-    pageParam(params) ?? 1
-  );
+  const [{ customers, pagination }, counts] = await Promise.all([
+    getCustomersPage(filter, search, pageParam(params) ?? 1),
+    countCustomersByFilter(search),
+  ]);
 
   return (
     <CustomerDirectory
@@ -34,6 +33,7 @@ export default async function AdminCustomersPage({
       pagination={pagination}
       filter={filter}
       search={search}
+      counts={counts}
     />
   );
 }

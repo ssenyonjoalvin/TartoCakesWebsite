@@ -1,25 +1,25 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import AdminUserForm from "@/components/admin/AdminUserForm";
-import ConfirmDeleteForm from "@/components/admin/ConfirmDeleteForm";
+import AdminUserForm, { type StaffRoleOption } from "@/components/admin/AdminUserForm";
+import RowMenu from "@/components/admin/table/RowMenu";
 import { deleteAdminUser } from "@/app/admin/(dashboard)/users/actions";
-import type { AdminRole } from "@/generated/prisma/client";
 
 type UserData = {
   id: string;
   name: string;
   email: string;
-  role: AdminRole;
+  roleChoice: string;
   active: boolean;
 };
 
 type Props = {
   user: UserData;
+  staffRoles: StaffRoleOption[];
   canRemove: boolean;
 };
 
-export default function UserRowActions({ user, canRemove }: Props) {
+export default function UserRowActions({ user, staffRoles, canRemove }: Props) {
   const [open, setOpen] = useState(false);
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -43,49 +43,23 @@ export default function UserRowActions({ user, canRemove }: Props) {
 
   return (
     <>
-      <div className="flex items-center justify-end gap-1">
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label={`Edit ${user.name}`}
-          title="Edit"
-          className="rounded-lg p-2 text-[#2563EB] transition hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            className="h-4 w-4 fill-none stroke-current stroke-2"
-            aria-hidden
-          >
-            <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z" />
-            <path d="m13.5 6.5 3 3" />
-          </svg>
-        </button>
-        {canRemove ? (
-          <ConfirmDeleteForm
-            action={deleteAdminUser}
-            message={`Remove ${user.name}? This cannot be undone.`}
-          >
-            <input type="hidden" name="id" value={user.id} />
-            <button
-              type="submit"
-              aria-label={`Remove ${user.name}`}
-              title="Remove"
-              className="rounded-lg p-2 text-tarto-red transition hover:bg-[#FBEAEA] hover:text-tarto-red"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                className="h-4 w-4 fill-none stroke-current stroke-2"
-                aria-hidden
-              >
-                <path d="M4 7h16" />
-                <path d="M9 7V5h6v2" />
-                <path d="M7 7v12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V7" />
-                <path d="M10 11v6M14 11v6" />
-              </svg>
-            </button>
-          </ConfirmDeleteForm>
-        ) : null}
-      </div>
+      <RowMenu
+        label={user.name}
+        actions={[
+          { label: "Edit", onSelect: () => setOpen(true) },
+          ...(canRemove
+            ? [
+                {
+                  label: "Remove",
+                  danger: true,
+                  action: deleteAdminUser,
+                  fields: { id: user.id },
+                  confirm: `Remove ${user.name}? This cannot be undone.`,
+                },
+              ]
+            : []),
+        ]}
+      />
 
       {open ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -125,6 +99,7 @@ export default function UserRowActions({ user, canRemove }: Props) {
             <AdminUserForm
               key={user.id}
               user={user}
+              staffRoles={staffRoles}
               embedded
               onCancel={() => setOpen(false)}
             />

@@ -2,19 +2,22 @@
 
 import { useActionState } from "react";
 import Link from "next/link";
+import { submitWithoutReset } from "@/components/admin/submitWithoutReset";
 import {
   createAdminUser,
   updateAdminUser,
   type UserFormState,
 } from "@/app/admin/(dashboard)/users/actions";
-import type { AdminRole } from "@/generated/prisma/client";
+
+export type StaffRoleOption = { id: string; name: string };
 
 type Props = {
+  staffRoles: StaffRoleOption[];
   user?: {
     id: string;
     name: string;
     email: string;
-    role: AdminRole;
+    roleChoice: string;
     active: boolean;
   };
   embedded?: boolean;
@@ -26,13 +29,13 @@ const initialState: UserFormState = {};
 const inputClass =
   "mt-1.5 w-full rounded-xl border border-[#E0E0E0] bg-[#F7F7F7] px-3 py-2.5 text-sm text-tarto-ink outline-none focus:border-tarto-red/40 focus:bg-white";
 
-export default function AdminUserForm({ user, embedded, onCancel }: Props) {
+export default function AdminUserForm({ user, staffRoles, embedded, onCancel }: Props) {
   const action = user ? updateAdminUser : createAdminUser;
   const [state, formAction, pending] = useActionState(action, initialState);
 
   return (
     <form
-      action={formAction}
+      onSubmit={submitWithoutReset(formAction)}
       className={
         embedded
           ? "mt-5 space-y-4"
@@ -95,10 +98,13 @@ export default function AdminUserForm({ user, embedded, onCancel }: Props) {
         <select
           id="role"
           name="role"
-          defaultValue={user?.role ?? "EDITOR"}
+          defaultValue={user?.roleChoice ?? "EDITOR"}
           className={inputClass}
         >
-          <option value="EDITOR">Editor — can post blogs</option>
+          <option value="EDITOR">Editor — orders, customers and website, no accounting</option>
+          {staffRoles.map((role) => (
+            <option key={role.id} value={role.id}>{role.name}</option>
+          ))}
           <option value="ADMIN">Admin — full access, including users</option>
         </select>
       </div>

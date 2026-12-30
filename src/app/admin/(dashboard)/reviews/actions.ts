@@ -2,18 +2,11 @@
 
 import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
-import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getAdminSession } from "@/lib/auth";
+import { requireActionAccess } from "@/lib/auth";
 import type { ReviewStatus } from "@/generated/prisma/client";
 
 const allowed: ReviewStatus[] = ["PENDING", "APPROVED", "HIDDEN"];
-
-async function requireAdmin() {
-  const session = await getAdminSession();
-  if (!session) redirect("/admin/login");
-  return session;
-}
 
 function revalidateReviewPaths(slug?: string | null) {
   // Review summaries (stars on cards) are part of the cached catalog.
@@ -26,7 +19,7 @@ function revalidateReviewPaths(slug?: string | null) {
 }
 
 export async function updateReviewStatus(formData: FormData) {
-  await requireAdmin();
+  await requireActionAccess("reviews.manage");
 
   const id = String(formData.get("id") ?? "").trim();
   const status = String(formData.get("status") ?? "").trim() as ReviewStatus;
@@ -42,7 +35,7 @@ export async function updateReviewStatus(formData: FormData) {
 }
 
 export async function deleteReview(formData: FormData) {
-  await requireAdmin();
+  await requireActionAccess("reviews.manage");
 
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return;

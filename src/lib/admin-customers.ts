@@ -88,6 +88,24 @@ function matchingSql(filter: CustomerFilter, search: string) {
 const newestInquiryFirst = Prisma.sql`
   ORDER BY COALESCE(latest.createdAt, c.createdAt) DESC, c.id DESC`;
 
+/** How many customers each tab would show for this search. */
+export async function countCustomersByFilter(
+  search: string
+): Promise<Record<CustomerFilter, number>> {
+  const [row] = await prisma.$queryRaw<Record<CustomerFilter, unknown>[]>`
+    SELECT COUNT(*) AS \`all\`,
+      SUM(${filterSql("quote")}) AS quote,
+      SUM(${filterSql("active")}) AS active,
+      SUM(${filterSql("inactive")}) AS inactive
+    ${matchingSql("all", search)}`;
+  return {
+    all: Number(row.all),
+    quote: Number(row.quote ?? 0),
+    active: Number(row.active ?? 0),
+    inactive: Number(row.inactive ?? 0),
+  };
+}
+
 export async function getCustomersPage(
   filter: CustomerFilter,
   search: string,

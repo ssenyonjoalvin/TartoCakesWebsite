@@ -1,4 +1,5 @@
 import { getAdminSession } from "@/lib/auth";
+import { canAccess } from "@/lib/permissions";
 import { customerStatusLabels } from "@/lib/admin-customer-types";
 import { customerBatches, parseCustomerFilter } from "@/lib/admin-customers";
 import { searchParam, textParam } from "@/lib/admin-table-query";
@@ -16,8 +17,10 @@ const HEADER = [
 
 export async function GET(request: Request) {
   // A layout does not protect a route handler, so it checks for itself.
-  if (!(await getAdminSession())) {
-    return new Response("Please sign in.", { status: 401 });
+  const session = await getAdminSession();
+  if (!session) return new Response("Please sign in.", { status: 401 });
+  if (!canAccess(session, "customers.view")) {
+    return new Response("You do not have access to this.", { status: 403 });
   }
 
   const params = Object.fromEntries(new URL(request.url).searchParams);

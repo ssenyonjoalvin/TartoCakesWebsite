@@ -7,7 +7,7 @@ import { requireAdminSession } from "@/lib/auth";
 export const metadata: Metadata = { title: "Media Management" };
 
 export default async function AdminMediaPage() {
-  await requireAdminSession();
+  await requireAdminSession("content.manage");
 
   const items = await listMediaItems();
 

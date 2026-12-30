@@ -188,11 +188,11 @@ export default function DashboardCakeSchedule({ items }: Props) {
           </div>
         </div>
 
-        <div className="min-w-0">
+        <div className="flex min-w-0 flex-col">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#EEE] pb-4">
             <h3 className="font-semibold text-[#2B2B2B]">{selectedLabel}</h3>
             <span className="rounded-full bg-[#F3F3F4] px-3 py-1 text-sm font-semibold text-[#555]">
-              {listItems.reduce((n,i)=>n+i.quantity,0)} cakes ? {listItems.length} requests
+              {listItems.reduce((n,i)=>n+i.quantity,0)} cakes · {listItems.length} requests
             </span>
           </div>
           {listItems.length > 0 ? (
@@ -225,7 +225,7 @@ export default function DashboardCakeSchedule({ items }: Props) {
             })}
             </div>
           ) : (
-            <div className="flex h-full min-h-[220px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#E8E8E8] bg-[#FAFAFA] px-6 text-center">
+            <div className="flex min-h-[220px] flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[#E8E8E8] bg-[#FAFAFA] px-6 text-center">
               <p className="text-sm font-semibold text-[#555]">
                 {items.length === 0
                   ? "No upcoming cake dates"

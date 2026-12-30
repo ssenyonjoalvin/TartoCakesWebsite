@@ -93,6 +93,11 @@ On phones, use the menu button in the top bar to open navigation.
 | `/admin/users` | Staff accounts (admins only) |
 | `/admin/blog` | Create and publish blog posts |
 | `/admin/products` | Create and edit cakes, photos, prices, and catalog options |
+| `/admin/accounting` | Daily Cash — open the day, record sales and expenses, count and close |
+| `/admin/accounting/sales`, `/admin/accounting/expenses` | Every sale or expense, by date, payment method and search, with totals and CSV export |
+| `/admin/accounting/debtors` | Debtors — who still owes, how much, and taking their payment |
+| `/admin/accounting/history` | Past days, shortages and CSV export |
+| `/admin/settings/payment-methods` | How customers pay, and which money counts as cash at hand |
 | `/admin/orders` | Incoming quotes — contact details, inscription, comments, photos, status |
 | `/admin/reviews` | Approve, hide, or delete customer reviews |
 | `/admin/media` | Shared photo library for products, blog, and the site |
@@ -100,14 +105,18 @@ On phones, use the menu button in the top bar to open navigation.
 | `/admin/profile` | Own name, email, password, and photo |
 | `/admin/settings/flavors` | Cake flavours used on products and the quote form |
 | `/admin/settings/sizes` | Cake sizes (optional servings) |
+| `/admin/settings/roles` | Staff roles and what each can do (admins only) |
 | `/admin/settings/occasions` | Occasions used in the gallery and quote form |
 
 ### Roles
 
 | Role | Access |
 | --- | --- |
-| **Admin** | Everything, including User Management |
-| **Editor** | Everything except User Management |
+| **Admin** | Everything |
+| **Editor** | Orders, customers, reviews, cakes, website content and business details. No accounting |
+| **Your own roles** | Whatever an admin ticks under **Settings → Staff Roles**. A Cashier role is included |
+
+Only admins can manage staff accounts, roles and the WhatsApp number.
 
 Sessions last 1 day, or 30 days if **Remember me** is checked. There is no customer login.
 
@@ -121,6 +130,18 @@ From the order dialog, staff can:
 - **Mark fulfilled** (completed)
 
 The dialog shows customer contact info, cake details, inscription, team comments, and reference photos.
+
+### Daily accounting
+
+Total sales = opening cash + today's sales. Cash at hand = total sales − expenses − money the cashier does not hold.
+
+- Each payment method has a **The cashier holds this money** switch, which decides whether it is subtracted
+- The cashier counts the cash when closing. A difference needs a note, and the counted amount opens the next day
+- A walk-in who pays part of the price leaves a name and phone, and becomes a debtor. What they paid counts today, and the rest counts on the day it is paid
+- Mistakes are cancelled with a reason, not deleted. The latest day can be reopened until the next one starts
+- Closed days keep their figures, even if a payment method changes later
+
+`npm run test:accounting-db` checks these rules in a temporary local database.
 
 ### Reviews
 
@@ -243,7 +264,7 @@ Fonts: **Poppins** (UI), **Pacifico** (wordmark). Favicon: Tarto Cakes UG logo.
 - No payment, cart, or checkout
 - No email or SMS notifications — staff follow up from the orders list
 - Newsletter fields on the site send people to Contact; there is no subscriber backend
-- Dashboard sales figures use completed order cake prices. Product cost / expenses are not tracked
+- Dashboard sales are the money actually recorded on Daily Cash, from walk-ins and orders, and match the Sales page. Only staff who may see past days and sales see them. Product cost is not tracked
 
 ## Local verification
 
@@ -263,9 +284,8 @@ Existing catalog entries and nonempty settings are preserved. Rerunning adds
 missing sample records without duplicating or resetting existing sample records;
 dates are anchored to the first insertion. Existing site images are reused and
 no files are uploaded to Cloudinary. Business policies and reviews are fictional
-and intended only for local demonstrations. Financial dashboard figures remain
-the application's estimates from completed orders and catalog prices, rather
-than an accounting ledger.
+and intended only for local demonstrations. The sample orders
+have no recorded payments, so they add nothing to the dashboard sales figures.
 
 Run `npm run lint`, `npm test`, `npx tsc --noEmit`, and `npm run build`.
 Production authentication requires an `AUTH_SECRET` of at least 32 characters and an explicitly configured `ADMIN_PASSWORD` when creating the first administrator.

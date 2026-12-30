@@ -5,17 +5,8 @@ import { requireAdminSession } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Blog Management" };
 
-function initials(name: string) {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
-
 export default async function AdminBlogPage() {
-  await requireAdminSession();
+  await requireAdminSession("content.manage");
 
   const rows = await prisma.blogPost.findMany({
     orderBy: { updatedAt: "desc" },
@@ -36,7 +27,6 @@ export default async function AdminBlogPage() {
       category: row.category,
       status: row.status,
       authorName,
-      authorInitials: initials(authorName) || "TT",
       dateLabel: dateSource.toLocaleDateString("en-US", {
         month: "short",
         day: "numeric",

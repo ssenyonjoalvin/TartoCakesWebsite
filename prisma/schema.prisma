@@ -101,10 +101,14 @@ model Customer {
   name      String
   email     String?     @unique
   phone     String?
+  /// The phone as digits with country code, so 0700... finds +256 700...
+  phoneKey  String?     @db.VarChar(20)
   notes     String?     @db.Text
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
   orders    CakeOrder[]
+
+  @@index([phoneKey])
 }
 
 model CakeReview {
@@ -164,6 +168,11 @@ model CakeOrder {
   deliveryLocation String?     @db.VarChar(255)
   referenceImages  Json        @default("[]") @db.Json
   status           OrderStatus @default(NEW)
+  /// What the customer agreed to pay, in whole shillings. Empty until known.
+  agreedPrice      Int?
+  payments         Payment[]
+  /// Made at the till for a walk-in, not sent from the website.
+  atCounter        Boolean     @default(false)
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
 
@@ -195,6 +204,9 @@ model AdminUser {
   passwordHash String
   avatarUrl    String?
   role         AdminRole      @default(EDITOR)
+  // Restrict: clearing this would silently turn the person into an Editor.
+  staffRole    StaffRole?     @relation(fields: [staffRoleId], references: [id], onDelete: Restrict)
+  staffRoleId  String?
   active       Boolean        @default(true)
   lastLoginAt  DateTime?
   createdAt    DateTime       @default(now())
@@ -204,6 +216,19 @@ model AdminUser {
 
   @@index([role])
   @@index([active])
+  @@index([staffRoleId])
+}
+
+/// A job made by an admin. Permission names are listed in src/lib/permissions.ts.
+model StaffRole {
+  id          String      @id @default(cuid())
+  name        String      @unique
+  permissions Json
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  users       AdminUser[]
+
+  @@map("staff_roles")
 }
 
 model AdminSession {
@@ -261,4 +286,92 @@ model Occasion {
 
   @@index([active])
   @@index([sortOrder])
+}
+
+model PaymentMethod {
+  id            String    @id @default(cuid())
+  name          String    @unique
+  /// On: the money stays in cash at hand. Off: someone else holds it.
+  heldByCashier Boolean   @default(false)
+  active        Boolean   @default(true)
+  sortOrder     Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  payments      Payment[]
+  expenses      Expense[]
+
+  @@map("payment_methods")
+}
+
+/// One trading day. The figures below closedAt are saved when it is closed and
+/// never recalculated, so later changes to payment methods cannot alter them.
+model BusinessDay {
+  id              String    @id @default(cuid())
+  /// The Kampala calendar day, as YYYY-MM-DD.
+  date            String    @unique @db.Char(10)
+  /// 1 while open, empty once closed. Being unique, it allows one open day.
+  openSlot        Int?      @unique
+  openingCash     Int
+  openedAt        DateTime  @default(now())
+  openedByName    String
+  reopenedAt      DateTime?
+  reopenedByName  String?
+  closedAt        DateTime?
+  closedByName    String?
+  sales           Int?
+  cashierExpenses Int?
+  otherExpenses   Int?
+  salesNotHeld    Int?
+  expectedCash    Int?
+  countedCash     Int?
+  note            String?   @db.Text
+  salesByMethod   Json?
+  payments        Payment[]
+  expenses        Expense[]
+
+  @@map("business_days")
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  /// Made by the form, so sending the same form twice saves one payment.
+  formId         String        @unique
+  day            BusinessDay   @relation(fields: [dayId], references: [id], onDelete: Restrict)
+  dayId          String
+  method         PaymentMethod @relation(fields: [methodId], references: [id], onDelete: Restrict)
+  methodId       String
+  order          CakeOrder?    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderId        String?
+  amount         Int
+  description    String        @db.VarChar(255)
+  recordedByName String
+  createdAt      DateTime      @default(now())
+  voidedAt       DateTime?
+  voidedByName   String?
+  voidReason     String?       @db.VarChar(255)
+
+  @@index([dayId])
+  @@index([methodId])
+  @@index([orderId])
+  @@map("payments")
+}
+
+model Expense {
+  id             String        @id @default(cuid())
+  formId         String        @unique
+  day            BusinessDay   @relation(fields: [dayId], references: [id], onDelete: Restrict)
+  dayId          String
+  method         PaymentMethod @relation(fields: [methodId], references: [id], onDelete: Restrict)
+  methodId       String
+  amount         Int
+  description    String        @db.VarChar(255)
+  recordedByName String
+  createdAt      DateTime      @default(now())
+  voidedAt       DateTime?
+  voidedByName   String?
+  voidReason     String?       @db.VarChar(255)
+
+  @@index([dayId])
+  @@index([methodId])
+  @@map("expenses")
 }

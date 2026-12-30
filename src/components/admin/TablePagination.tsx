@@ -74,7 +74,7 @@ export default function TablePagination({
   }`;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#F0F0F0] px-5 py-3.5 text-sm text-[#777]">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E2E5] px-3 py-3 text-sm text-[#6B6B6B] sm:px-4">
       <p>
         Showing {from} to {to} of {total} {label}
       </p>
@@ -83,6 +83,7 @@ export default function TablePagination({
           <>
             <Link
               href={hrefForPage(Math.max(1, page - 1))}
+              aria-label="Previous page"
               aria-disabled={prevDisabled}
               className={prevClass}
             >
@@ -98,6 +99,7 @@ export default function TablePagination({
             ))}
             <Link
               href={hrefForPage(Math.min(totalPages, page + 1))}
+              aria-label="Next page"
               aria-disabled={nextDisabled}
               className={nextClass}
             >

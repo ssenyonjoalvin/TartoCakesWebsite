@@ -9,6 +9,8 @@ import { likePattern } from "@/lib/admin-customers";
 import { orderCode, orderWhere } from "@/lib/admin-orders";
 import { pageInfo, type PageInfo } from "@/lib/admin-table-query";
 import { prisma } from "@/lib/prisma";
+import type { DashboardPeriod } from "@/lib/dashboard-period";
+import { salesFigures, salesSpans } from "@/lib/dashboard-sales";
 import { todayInKampala } from "@/lib/quote-form";
 import { normalizeWhatsAppNumber } from "@/lib/whatsapp";
 
@@ -298,7 +300,7 @@ function debtorsSql(search: string) {
 
 export type DebtTotals = { count: number; owed: number };
 
-async function getDebtTotals(search: string): Promise<DebtTotals> {
+export async function getDebtTotals(search: string): Promise<DebtTotals> {
   const [row] = await prisma.$queryRaw<{ count: unknown; owed: unknown }[]>`
     SELECT COUNT(*) AS count, SUM(o.agreedPrice - COALESCE(p.paid, 0)) AS owed
     ${debtorsSql(search)}`;
@@ -374,4 +376,50 @@ export async function findOrdersToPay(search: string): Promise<OrderChoice[]> {
     agreedPrice: order.agreedPrice,
     paid: order.payments.reduce((total, payment) => total + payment.amount, 0),
   }));
+}
+
+/**
+ * Sales for the dashboard, from the same payments as the Sales page, so the
+ * two can never disagree. A walk-in is a payment with no order, or towards an
+ * order made at the counter.
+ */
+export async function getSalesFigures(
+  period: DashboardPeriod,
+  today = todayInKampala()
+) {
+  const { current, previous } = salesSpans(period, today);
+  const [days, payments] = await Promise.all([
+    // Added up by the database: a year holds far too many payments to load.
+    prisma.$queryRaw<
+      { date: string; walkIn: unknown; amount: unknown; count: unknown }[]
+    >`
+      SELECT d.date AS date, COALESCE(o.atCounter, TRUE) AS walkIn,
+        SUM(p.amount) AS amount, COUNT(*) AS count
+      FROM payments p
+      JOIN business_days d ON d.id = p.dayId
+      LEFT JOIN cake_orders o ON o.id = p.orderId
+      WHERE p.voidedAt IS NULL AND d.date BETWEEN ${previous.from} AND ${current.to}
+      GROUP BY d.date, COALESCE(o.atCounter, TRUE)`,
+    period === "today"
+      ? prisma.payment.findMany({
+          where: { voidedAt: null, day: { date: today } },
+          select: { amount: true, createdAt: true },
+        })
+      : [],
+  ]);
+  return salesFigures(
+    period,
+    today,
+    days.map((row) => ({
+      date: row.date,
+      walkIn: Number(row.walkIn) === 1,
+      amount: Number(row.amount),
+      count: Number(row.count),
+    })),
+    payments.map(({ amount, createdAt }) => ({
+      amount,
+      // Kampala is always three hours ahead of UTC.
+      hour: (createdAt.getUTCHours() + 3) % 24,
+    }))
+  );
 }

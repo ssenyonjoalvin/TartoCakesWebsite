@@ -4,6 +4,7 @@ import { requireAdminSession } from "@/lib/auth";
 import {
   getDashboardData,
 } from "@/lib/admin-dashboard";
+import { canAccess } from "@/lib/permissions";
 import { parseDashboardPeriod } from "@/lib/dashboard-period";
 
 export const metadata: Metadata = {
@@ -19,13 +20,16 @@ export default async function AdminDashboardPage({ searchParams }: Props) {
 
   const params = await searchParams;
   const period = parseDashboardPeriod(params.period);
-  const data = await getDashboardData(period);
+  const data = await getDashboardData(period, {
+    showMoney: canAccess(session, "accounting.reports"),
+  });
 
   return (
     <DashboardOverview
       userName={session.name}
       data={data}
       period={period}
+      canSeeDebtors={canAccess(session, "accounting.record")}
     />
   );
 }

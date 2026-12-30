@@ -2,13 +2,15 @@
 
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import NotificationRecord, { useNotificationHighlight } from "@/components/admin/NotificationRecord";
+import AdminTable, { StatusBadge, subText, type Tone } from "@/components/admin/table/AdminTable";
+import FilterTabs from "@/components/admin/table/FilterTabs";
+import RowMenu from "@/components/admin/table/RowMenu";
 import TablePagination from "@/components/admin/TablePagination";
 import { useServerTable } from "@/components/admin/useServerTable";
 import {
   deleteReview,
   updateReviewStatus,
 } from "@/app/admin/(dashboard)/reviews/actions";
-import ConfirmDeleteForm from "@/components/admin/ConfirmDeleteForm";
 import type { PageInfo } from "@/lib/admin-table-query";
 import type { ReviewStatus } from "@/generated/prisma/client";
 
@@ -33,6 +35,7 @@ type Props = {
   pagination: PageInfo;
   filter: ReviewFilter;
   search: string;
+  counts: Record<ReviewFilter, number>;
   stats: {
     pending: number;
     approved: number;
@@ -47,10 +50,10 @@ const filters = [
   { id: "HIDDEN", label: "Hidden" },
 ] as const;
 
-const statusStyles: Record<ReviewStatus, string> = {
-  PENDING: "bg-tarto-red text-white",
-  APPROVED: "bg-[#E8EFD8] text-[#4F5D2F]",
-  HIDDEN: "bg-[#EBEBEB] text-[#555]",
+const statusTones: Record<ReviewStatus, Tone> = {
+  PENDING: "wait",
+  APPROVED: "good",
+  HIDDEN: "muted",
 };
 
 const statusLabels: Record<ReviewStatus, string> = {
@@ -58,15 +61,6 @@ const statusLabels: Record<ReviewStatus, string> = {
   APPROVED: "Approved",
   HIDDEN: "Hidden",
 };
-
-function initials(name: string) {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
 function Stars({ value }: { value: number }) {
   return (
@@ -82,6 +76,7 @@ export default function ReviewManager({
   pagination,
   filter,
   search,
+  counts,
   stats,
   recordId,
 }: Props) {
@@ -117,149 +112,93 @@ export default function ReviewManager({
         </div>
       </div>
 
-      <div className="mt-6 flex flex-wrap gap-2">
-        {filters.map((item) => {
-          const active = filter === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setFilter(item.id)}
-              className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
-                active
-                  ? "bg-tarto-red text-white"
-                  : "border border-[#E0E0E0] bg-white text-[#444] hover:bg-[#F7F7F7]"
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
-
-      <div
-        aria-busy={pending}
-        className={`mt-5 overflow-hidden rounded-2xl border border-[#EBEBEB] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.04)] transition-opacity ${pending ? "opacity-60" : ""}`}
-      >
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-[#F0F0F0] text-xs font-semibold uppercase tracking-wide text-[#9A9A9A]">
-                <th className="px-5 py-3.5 font-semibold">Customer</th>
-                <th className="px-5 py-3.5 font-semibold">Cake</th>
-                <th className="px-5 py-3.5 font-semibold">Review</th>
-                <th className="px-5 py-3.5 font-semibold">Status</th>
-                <th className="px-5 py-3.5 font-semibold">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pagination.total === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-5 py-12 text-center text-[#888]">
-                    {search
-                      ? "No reviews match this search."
-                      : filter === "all"
-                      ? "No reviews yet. New customer reviews will show here as Pending until you approve them."
-                      : "No reviews in this filter yet."}
-                  </td>
-                </tr>
-              ) : (
-                reviews.map((review) => (
-                  <tr
-                    key={review.id}
-                    id={`record-${review.id}`}
-                    tabIndex={-1}
-                    aria-label={review.id === recordId ? "Record selected from notification" : undefined}
-                    className={`scroll-mt-24 border-b border-[#F5F5F5] last:border-0 outline-2 -outline-offset-2 transition-[background-color,outline-color] duration-700 motion-reduce:transition-none ${review.id === highlightedId ? "bg-amber-100 outline-amber-500" : "outline-transparent"}`}
-                  >
-                    <td className="px-5 py-4 align-top">
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white ${review.avatarTone}`}
-                        >
-                          {initials(review.name)}
-                        </div>
-                        <div>
-                          <p className="font-semibold text-[#2B2B2B]">
-                            {review.name}
-                          </p>
-                          <p className="text-xs text-[#999]">{review.email}</p>
-                          <p className="mt-1 text-xs text-[#999]">
-                            {review.dateLabel}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-4 align-top">
-                      <p className="font-medium text-[#2B2B2B]">{review.cakeName}</p>
-                    </td>
-                    <td className="max-w-sm px-5 py-4 align-top">
-                      <Stars value={review.rating} />
-                      <p className="mt-2 text-[#555]">{review.comment}</p>
-                    </td>
-                    <td className="px-5 py-4 align-top">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${statusStyles[review.status]}`}
-                      >
-                        {statusLabels[review.status]}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4 align-top">
-                      <div className="flex flex-wrap gap-2">
-                        {review.status !== "APPROVED" ? (
-                          <form action={updateReviewStatus}>
-                            <input type="hidden" name="id" value={review.id} />
-                            <input type="hidden" name="status" value="APPROVED" />
-                            <button
-                              type="submit"
-                              className="rounded-lg bg-tarto-red px-3 py-1.5 text-xs font-semibold text-white hover:bg-tarto-red/90"
-                            >
-                              Approve
-                            </button>
-                          </form>
-                        ) : null}
-                        {review.status !== "HIDDEN" ? (
-                          <form action={updateReviewStatus}>
-                            <input type="hidden" name="id" value={review.id} />
-                            <input type="hidden" name="status" value="HIDDEN" />
-                            <button
-                              type="submit"
-                              className="rounded-lg border border-[#E0E0E0] bg-white px-3 py-1.5 text-xs font-semibold text-[#444] hover:bg-[#F7F7F7]"
-                            >
-                              Hide
-                            </button>
-                          </form>
-                        ) : null}
-                        <ConfirmDeleteForm
-                          action={deleteReview}
-                          message={`Delete ${review.name}'s review? This cannot be undone.`}
-                        >
-                          <input type="hidden" name="id" value={review.id} />
-                          <button
-                            type="submit"
-                            className="rounded-lg px-3 py-1.5 text-xs font-semibold text-tarto-red hover:bg-[#FBEAEA]"
-                          >
-                            Delete
-                          </button>
-                        </ConfirmDeleteForm>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-        <TablePagination
-          page={pagination.page}
-          totalPages={pagination.totalPages}
-          total={pagination.total}
-          from={pagination.from}
-          to={pagination.to}
-          onPageChange={setPage}
-          label="reviews"
+      <div className="mt-6">
+        <FilterTabs
+          label="Filter reviews"
+          items={filters.map((item) => ({ ...item, count: counts[item.id] }))}
+          active={filter}
+          onChange={setFilter}
         />
       </div>
+
+      <AdminTable
+        busy={pending}
+        headings={["Customer", "Cake", "Review", "Received", { label: "Actions", hidden: true }]}
+        empty={
+          pagination.total === 0
+            ? search
+              ? "No reviews match this search."
+              : filter === "all"
+                ? "No reviews yet. New customer reviews will show here as Pending until you approve them."
+                : "No reviews in this filter yet."
+            : null
+        }
+        footer={
+          <TablePagination
+            page={pagination.page}
+            totalPages={pagination.totalPages}
+            total={pagination.total}
+            from={pagination.from}
+            to={pagination.to}
+            onPageChange={setPage}
+            label="reviews"
+          />
+        }
+      >
+        {reviews.map((review) => (
+          <tr
+            key={review.id}
+            id={`record-${review.id}`}
+            tabIndex={-1}
+            aria-label={review.id === recordId ? "Record selected from notification" : undefined}
+            className={`scroll-mt-24 align-top outline-2 -outline-offset-2 transition-[background-color,outline-color] duration-700 motion-reduce:transition-none ${review.id === highlightedId ? "bg-amber-100 outline-amber-500" : "outline-transparent"}`}
+          >
+            <td className="min-w-48">
+              <span className="mr-2.5 font-semibold text-[#2B2B2B]">{review.name}</span>
+              <StatusBadge tone={statusTones[review.status]}>{statusLabels[review.status]}</StatusBadge>
+              <p className={subText}>{review.email}</p>
+            </td>
+            <td className="min-w-28">{review.cakeName}</td>
+            <td className="min-w-60 max-w-sm">
+              <Stars value={review.rating} />
+              <p>{review.comment}</p>
+            </td>
+            <td className="whitespace-nowrap">{review.dateLabel}</td>
+            <td>
+              <div className="flex items-start justify-end gap-1">
+                {/* Approving is the main job here, so it stays one click away. */}
+                {review.status === "PENDING" ? (
+                  <form action={updateReviewStatus}>
+                    <input type="hidden" name="id" value={review.id} />
+                    <input type="hidden" name="status" value="APPROVED" />
+                    <button type="submit" aria-label={`Approve ${review.name}'s review`} className="rounded-lg bg-tarto-red px-3 py-1.5 text-xs font-semibold text-white hover:bg-tarto-red/90">
+                      Approve
+                    </button>
+                  </form>
+                ) : null}
+                <RowMenu
+                  label={`${review.name}'s review`}
+                  actions={[
+                    ...(review.status !== "APPROVED"
+                      ? [{ label: "Approve", action: updateReviewStatus, fields: { id: review.id, status: "APPROVED" } }]
+                      : []),
+                    ...(review.status !== "HIDDEN"
+                      ? [{ label: "Hide", action: updateReviewStatus, fields: { id: review.id, status: "HIDDEN" } }]
+                      : []),
+                    {
+                      label: "Delete",
+                      danger: true,
+                      action: deleteReview,
+                      fields: { id: review.id },
+                      confirm: `Delete ${review.name}'s review? This cannot be undone.`,
+                    },
+                  ]}
+                />
+              </div>
+            </td>
+          </tr>
+        ))}
+      </AdminTable>
     </div>
   );
 }

@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { deletePaymentMethod, savePaymentMethod } from "@/app/admin/(dashboard)/settings/payment-methods/actions";
-import { cardClass, inputClass, labelClass, MoneyForm, primaryButton } from "@/components/admin/accounting/fields";
+import { inputClass, labelClass, MoneyForm, primaryButton } from "@/components/admin/accounting/fields";
 import AdminDialog from "@/components/admin/AdminDialog";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import { matchesSearch, useAdminSearch } from "@/components/admin/AdminSearch";
-import ConfirmDeleteForm from "@/components/admin/ConfirmDeleteForm";
+import AdminTable, { StatusBadge } from "@/components/admin/table/AdminTable";
+import RowMenu from "@/components/admin/table/RowMenu";
 
 export type PaymentMethodRow = {
   id: string;
@@ -62,40 +63,40 @@ export default function PaymentMethodManager({ methods }: { methods: PaymentMeth
         ) : null}
       </AdminDialog>
 
-      <div className={`${cardClass} mt-6 overflow-x-auto`}>
-        <table className="min-w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-[#F0F0F0] text-xs font-semibold uppercase tracking-wide text-[#777]">
-              <th className="px-5 py-3.5">Method</th>
-              <th className="px-5 py-3.5">Cash at hand</th>
-              <th className="px-5 py-3.5">Status</th>
-              <th className="px-5 py-3.5 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="text-[#555]">
-            {visible.length === 0 ? (
-              <tr><td colSpan={4} className="px-5 py-12 text-center text-[#777]">No payment methods found.</td></tr>
-            ) : visible.map((method) => (
-              <tr key={method.id} className="border-b border-[#F5F5F5] last:border-0">
-                <td className="px-5 py-4 font-semibold text-[#2B2B2B]">{method.name}</td>
-                <td className="px-5 py-4">{method.heldByCashier ? "Counted" : "Subtracted"}</td>
-                <td className="px-5 py-4">{method.active ? "Active" : "Hidden"}</td>
-                <td className="px-5 py-4">
-                  <div className="flex items-center justify-end gap-3">
-                    <button type="button" onClick={() => setEditing(method)} aria-label={`Edit ${method.name}`} className="text-sm font-semibold text-[#2563EB] hover:underline">Edit</button>
-                    {!method.used ? (
-                      <ConfirmDeleteForm action={deletePaymentMethod} message={`Delete "${method.name}"? This cannot be undone.`}>
-                        <input type="hidden" name="id" value={method.id} />
-                        <button type="submit" aria-label={`Delete ${method.name}`} className="text-sm font-semibold text-tarto-red hover:underline">Delete</button>
-                      </ConfirmDeleteForm>
-                    ) : null}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <AdminTable
+        className="mt-6"
+        headings={["Method", "Cash at hand", { label: "Actions", hidden: true }]}
+        empty={visible.length === 0 ? "No payment methods found." : null}
+      >
+        {visible.map((method) => (
+          <tr key={method.id}>
+            <td>
+              <span className="mr-2.5 font-semibold text-[#2B2B2B]">{method.name}</span>
+              <StatusBadge tone={method.active ? "good" : "muted"}>{method.active ? "Active" : "Hidden"}</StatusBadge>
+            </td>
+            <td>{method.heldByCashier ? "Counted" : "Subtracted"}</td>
+            <td>
+              <RowMenu
+                label={method.name}
+                actions={[
+                  { label: "Edit", onSelect: () => setEditing(method) },
+                  ...(!method.used
+                    ? [
+                        {
+                          label: "Delete",
+                          danger: true,
+                          action: deletePaymentMethod,
+                          fields: { id: method.id },
+                          confirm: `Delete "${method.name}"? This cannot be undone.`,
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            </td>
+          </tr>
+        ))}
+      </AdminTable>
     </div>
   );
 }

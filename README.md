@@ -264,7 +264,7 @@ Fonts: **Poppins** (UI), **Pacifico** (wordmark). Favicon: Tarto Cakes UG logo.
 - No payment, cart, or checkout
 - No email or SMS notifications — staff follow up from the orders list
 - Newsletter fields on the site send people to Contact; there is no subscriber backend
-- Dashboard sales figures are estimates from completed orders and list prices. Real takings are under Daily Cash. Product cost is not tracked
+- Dashboard sales are the money actually recorded on Daily Cash, from walk-ins and orders, and match the Sales page. Only staff who may see past days and sales see them. Product cost is not tracked
 
 ## Local verification
 
@@ -284,9 +284,8 @@ Existing catalog entries and nonempty settings are preserved. Rerunning adds
 missing sample records without duplicating or resetting existing sample records;
 dates are anchored to the first insertion. Existing site images are reused and
 no files are uploaded to Cloudinary. Business policies and reviews are fictional
-and intended only for local demonstrations. Financial dashboard figures remain
-the application's estimates from completed orders and catalog prices, rather
-than an accounting ledger.
+and intended only for local demonstrations. The sample orders
+have no recorded payments, so they add nothing to the dashboard sales figures.
 
 Run `npm run lint`, `npm test`, `npx tsc --noEmit`, and `npm run build`.
 Production authentication requires an `AUTH_SECRET` of at least 32 characters and an explicitly configured `ADMIN_PASSWORD` when creating the first administrator.

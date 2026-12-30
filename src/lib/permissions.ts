@@ -6,7 +6,7 @@
  * they stay with full admins, so nobody can give themselves more access.
  */
 export const PERMISSIONS = [
-  { id: "dashboard.view", group: "Daily work", label: "See the dashboard", hint: "Includes sales estimates and customer names" },
+  { id: "dashboard.view", group: "Daily work", label: "See the dashboard", hint: "Includes customer names. Sales figures show only with the permission to see past days, sales and expenses" },
   { id: "orders.manage", group: "Daily work", label: "Manage orders and inquiries" },
   { id: "customers.view", group: "Daily work", label: "See and export customers" },
   { id: "reviews.manage", group: "Daily work", label: "Approve and delete reviews" },

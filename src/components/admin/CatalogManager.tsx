@@ -3,6 +3,8 @@
 import { useActionState, useMemo, useState } from "react";
 import AdminDialog from "@/components/admin/AdminDialog";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
+import AdminTable, { StatusBadge } from "@/components/admin/table/AdminTable";
+import RowMenu from "@/components/admin/table/RowMenu";
 import TablePagination from "@/components/admin/TablePagination";
 import { useTablePagination } from "@/components/admin/useTablePagination";
 import {
@@ -13,7 +15,6 @@ import {
   type CatalogFormState,
   type CatalogKind,
 } from "@/app/admin/(dashboard)/settings/catalog-actions";
-import ConfirmDeleteForm from "@/components/admin/ConfirmDeleteForm";
 import { matchesSearch, useAdminSearch } from "@/components/admin/AdminSearch";
 
 export type CatalogRow = {
@@ -254,150 +255,65 @@ export default function CatalogManager({
         ) : null}
       </AdminDialog>
 
-      <div className="mt-6 overflow-hidden rounded-2xl border border-[#EBEBEB] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.04)]">
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-[#F0F0F0] text-xs font-semibold uppercase tracking-wide text-[#9A9A9A]">
-                <th className="px-5 py-3.5">Name</th>
-                <th className="px-5 py-3.5">Description</th>
-                {showServings ? <th className="px-5 py-3.5">Servings</th> : null}
-                <th className="px-5 py-3.5">Status</th>
-                <th className="px-5 py-3.5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={showServings ? 5 : 4}
-                    className="px-5 py-12 text-center text-[#888]"
-                  >
-                    {query.trim()
-                      ? `No ${title.toLowerCase()} match this search.`
-                      : `No ${title.toLowerCase()} yet. Add your first ${singular}.`}
-                  </td>
-                </tr>
-              ) : (
-                pagination.items.map((item) => (
-                  <tr key={item.id} className="border-b border-[#F5F5F5] last:border-0">
-                    <td className="px-5 py-4 font-semibold text-[#2B2B2B]">
-                      {item.name}
-                    </td>
-                    <td className="max-w-xs truncate px-5 py-4 text-[#666]">
-                      {item.description || "—"}
-                    </td>
-                    {showServings ? (
-                      <td className="px-5 py-4 text-[#555]">
-                        {item.servings ?? "—"}
-                      </td>
-                    ) : null}
-                    <td className="px-5 py-4">
-                      <span
-                        className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
-                          item.active
-                            ? "bg-[#E8F5EC] text-[#2F6B45]"
-                            : "bg-[#EBEBEB] text-[#777]"
-                        }`}
-                      >
-                        {item.active ? "Active" : "Hidden"}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4">
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditing(item);
-                            setAdding(false);
-                          }}
-                          aria-label={`Edit ${item.name}`}
-                          title="Edit"
-                          className="rounded-lg p-2 text-[#2563EB] transition hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
-                        >
-                          <svg
-                            viewBox="0 0 24 24"
-                            className="h-4 w-4 fill-none stroke-current stroke-2"
-                            aria-hidden
-                          >
-                            <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z" />
-                            <path d="m13.5 6.5 3 3" />
-                          </svg>
-                        </button>
-                        <form action={toggleAction}>
-                          <input type="hidden" name="id" value={item.id} />
-                          <input
-                            type="hidden"
-                            name="active"
-                            value={item.active ? "true" : "false"}
-                          />
-                          <button
-                            type="submit"
-                            aria-label={item.active ? `Hide ${item.name}` : `Show ${item.name}`}
-                            title={item.active ? "Hide" : "Show"}
-                            className="rounded-lg p-2 text-[#777] transition hover:bg-[#F5F5F5] hover:text-tarto-ink"
-                          >
-                            <svg
-                              viewBox="0 0 24 24"
-                              className="h-4 w-4 fill-none stroke-current stroke-2"
-                              aria-hidden
-                            >
-                              {item.active ? (
-                                <>
-                                  <path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z" />
-                                  <circle cx="12" cy="12" r="2.5" />
-                                </>
-                              ) : (
-                                <>
-                                  <path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z" />
-                                  <path d="m4 4 16 16" />
-                                </>
-                              )}
-                            </svg>
-                          </button>
-                        </form>
-                        <ConfirmDeleteForm
-                          action={deleteAction}
-                          message={`Delete ${singular} "${item.name}"? This cannot be undone.`}
-                        >
-                          <input type="hidden" name="id" value={item.id} />
-                          <button
-                            type="submit"
-                            aria-label={`Delete ${item.name}`}
-                            title="Delete"
-                            className="rounded-lg p-2 text-tarto-red transition hover:bg-[#FBEAEA]"
-                          >
-                            <svg
-                              viewBox="0 0 24 24"
-                              className="h-4 w-4 fill-none stroke-current stroke-2"
-                              aria-hidden
-                            >
-                              <path d="M4 7h16" />
-                              <path d="M9 7V5h6v2" />
-                              <path d="M7 7v12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V7" />
-                              <path d="M10 11v6M14 11v6" />
-                            </svg>
-                          </button>
-                        </ConfirmDeleteForm>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <TablePagination
-          page={pagination.page}
-          totalPages={pagination.totalPages}
-          total={pagination.total}
-          from={pagination.from}
-          to={pagination.to}
-          onPageChange={pagination.setPage}
-          label={title.toLowerCase()}
-        />
-      </div>
+      <AdminTable
+        className="mt-6"
+        headings={["Name", "Description", ...(showServings ? ["Servings"] : []), { label: "Actions", hidden: true }]}
+        empty={
+          visible.length > 0
+            ? null
+            : query.trim()
+              ? `No ${title.toLowerCase()} match this search.`
+              : `No ${title.toLowerCase()} yet. Add your first ${singular}.`
+        }
+        footer={
+          <TablePagination
+            page={pagination.page}
+            totalPages={pagination.totalPages}
+            total={pagination.total}
+            from={pagination.from}
+            to={pagination.to}
+            onPageChange={pagination.setPage}
+            label={title.toLowerCase()}
+          />
+        }
+      >
+        {pagination.items.map((item) => (
+          <tr key={item.id}>
+            <td className="min-w-40">
+              <span className="mr-2.5 font-semibold text-[#2B2B2B]">{item.name}</span>
+              <StatusBadge tone={item.active ? "good" : "muted"}>{item.active ? "Active" : "Hidden"}</StatusBadge>
+            </td>
+            <td className="max-w-xs truncate">{item.description || "—"}</td>
+            {showServings ? <td>{item.servings ?? "—"}</td> : null}
+            <td>
+              <RowMenu
+                label={item.name}
+                actions={[
+                  {
+                    label: "Edit",
+                    onSelect: () => {
+                      setEditing(item);
+                      setAdding(false);
+                    },
+                  },
+                  {
+                    label: item.active ? "Hide" : "Show",
+                    action: toggleAction,
+                    fields: { id: item.id, active: String(item.active) },
+                  },
+                  {
+                    label: "Delete",
+                    danger: true,
+                    action: deleteAction,
+                    fields: { id: item.id },
+                    confirm: `Delete ${singular} "${item.name}"? This cannot be undone.`,
+                  },
+                ]}
+              />
+            </td>
+          </tr>
+        ))}
+      </AdminTable>
     </div>
   );
 }

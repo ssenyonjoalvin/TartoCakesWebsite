@@ -1,8 +1,11 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import NotificationRecord, { useNotificationHighlight } from "@/components/admin/NotificationRecord";
+import AdminTable, { recordLink, StatusBadge, toneClasses, type Tone } from "@/components/admin/table/AdminTable";
+import FilterTabs from "@/components/admin/table/FilterTabs";
+import RowMenu, { type RowAction } from "@/components/admin/table/RowMenu";
 import TablePagination from "@/components/admin/TablePagination";
 import { tableQuery, useServerTable } from "@/components/admin/useServerTable";
 import { AmountField, MoneyForm } from "@/components/admin/accounting/fields";
@@ -22,6 +25,7 @@ type Props = {
   pagination: PageInfo;
   filter: OrderFilter;
   search: string;
+  counts: Record<OrderFilter, number>;
   stats: {
     newInquiries: number;
     newToday: number;
@@ -37,11 +41,11 @@ const statusFilters = [
   { id: "fulfilled", label: "Fulfilled" },
 ] as const;
 
-const statusStyles: Record<OrderUiStatus, string> = {
-  new: "bg-tarto-red text-white",
-  responded: "bg-[#F3E0A8] text-[#7A5A12]",
-  fulfilled: "bg-[#EBEBEB] text-[#555]",
-  cancelled: "bg-[#F5E8E8] text-[#8A4A4A]",
+const statusTones: Record<OrderUiStatus, Tone> = {
+  new: "wait",
+  responded: "info",
+  fulfilled: "good",
+  cancelled: "bad",
 };
 
 const occasionStyles: Record<OrderRow["occasionTone"], string> = {
@@ -102,148 +106,18 @@ function OccasionIcon({ tone }: { tone: OrderRow["occasionTone"] }) {
   );
 }
 
-function OrderRowActionsMenu({
-  order,
-  open,
-  onToggle,
-  onClose,
-  onViewDetails,
-}: {
-  order: OrderRow;
-  open: boolean;
-  onToggle: () => void;
-  onClose: () => void;
-  onViewDetails: () => void;
-}) {
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const [menuStyle, setMenuStyle] = useState<{ top: number; left: number } | null>(
-    null
-  );
-
-  useLayoutEffect(() => {
-    if (!open || !triggerRef.current || !menuRef.current) {
-      setMenuStyle(null);
-      return;
-    }
-
-    function updatePosition() {
-      const trigger = triggerRef.current;
-      const menu = menuRef.current;
-      if (!trigger || !menu) return;
-
-      const triggerRect = trigger.getBoundingClientRect();
-      const menuHeight = menu.offsetHeight;
-      const menuWidth = menu.offsetWidth;
-      const gap = 8;
-      const spaceBelow = window.innerHeight - triggerRect.bottom;
-      const spaceAbove = triggerRect.top;
-      const openUpward = spaceBelow < menuHeight + gap && spaceAbove > spaceBelow;
-
-      let top = openUpward
-        ? triggerRect.top - menuHeight - gap
-        : triggerRect.bottom + gap;
-      let left = triggerRect.right - menuWidth;
-
-      top = Math.max(gap, Math.min(top, window.innerHeight - menuHeight - gap));
-      left = Math.max(gap, Math.min(left, window.innerWidth - menuWidth - gap));
-
-      setMenuStyle({ top, left });
-    }
-
-    updatePosition();
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-
-    return () => {
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [open, order.id, order.status]);
-
-  return (
-    <>
-      <button
-        ref={triggerRef}
-        type="button"
-        title="More"
-        aria-label={`More actions for ${order.code}`}
-        aria-expanded={open}
-        onClick={onToggle}
-        className="rounded-lg p-2 text-[#777] transition hover:bg-[#F5F5F5]"
-      >
-        <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current" aria-hidden>
-          <circle cx="12" cy="5" r="1.5" />
-          <circle cx="12" cy="12" r="1.5" />
-          <circle cx="12" cy="19" r="1.5" />
-        </svg>
-      </button>
-
-      {open ? (
-        <>
-          <button
-            type="button"
-            aria-label="Close menu"
-            className="fixed inset-0 z-40 cursor-default"
-            onClick={onClose}
-          />
-          <div
-            ref={menuRef}
-            style={
-              menuStyle
-                ? { top: menuStyle.top, left: menuStyle.left }
-                : { visibility: "hidden" }
-            }
-            className="fixed z-50 min-w-[160px] rounded-xl border border-[#E8E8E8] bg-white py-1 shadow-[0_12px_40px_rgba(0,0,0,0.12)]"
-          >
-            {order.status === "new" ? (
-              <form action={updateOrderStatus}>
-                <input type="hidden" name="id" value={order.id} />
-                <input type="hidden" name="status" value="CONTACTED" />
-                <button
-                  type="submit"
-                  className="block w-full px-4 py-2 text-left text-sm text-[#444] hover:bg-[#F7F7F7]"
-                >
-                  Mark responded
-                </button>
-              </form>
-            ) : null}
-            {order.status !== "fulfilled" ? (
-              <form action={updateOrderStatus}>
-                <input type="hidden" name="id" value={order.id} />
-                <input type="hidden" name="status" value="COMPLETED" />
-                <button
-                  type="submit"
-                  className="block w-full px-4 py-2 text-left text-sm text-[#444] hover:bg-[#F7F7F7]"
-                >
-                  Mark fulfilled
-                </button>
-              </form>
-            ) : null}
-            {order.status !== "new" ? (
-              <form action={updateOrderStatus}>
-                <input type="hidden" name="id" value={order.id} />
-                <input type="hidden" name="status" value="NEW" />
-                <button
-                  type="submit"
-                  className="block w-full px-4 py-2 text-left text-sm text-[#444] hover:bg-[#F7F7F7]"
-                >
-                  Mark as new
-                </button>
-              </form>
-            ) : null}
-            <button
-              type="button"
-              onClick={onViewDetails}
-              className="block w-full px-4 py-2 text-left text-sm text-[#444] hover:bg-[#F7F7F7]"
-            >
-              View details
-            </button>
-          </div>
-        </>
-      ) : null}
-    </>
-  );
+function orderActions(order: OrderRow, onView: () => void): RowAction[] {
+  const mark = (label: string, status: string): RowAction => ({
+    label,
+    action: updateOrderStatus,
+    fields: { id: order.id, status },
+  });
+  return [
+    { label: "View details", onSelect: onView },
+    ...(order.status === "new" ? [mark("Mark responded", "CONTACTED")] : []),
+    ...(order.status !== "fulfilled" ? [mark("Mark fulfilled", "COMPLETED")] : []),
+    ...(order.status !== "new" ? [mark("Mark as new", "NEW")] : []),
+  ];
 }
 
 export default function OrderManager({
@@ -251,6 +125,7 @@ export default function OrderManager({
   pagination,
   filter,
   search,
+  counts,
   stats,
   recordId,
 }: Props) {
@@ -259,7 +134,6 @@ export default function OrderManager({
   const [opened, setSelected] = useState<OrderRow | null>(null);
   // Prefer the fresh row, so a saved price shows without closing the dialog.
   const selected = opened && (orders.find((order) => order.id === opened.id) ?? opened);
-  const [menuId, setMenuId] = useState<string | null>(null);
   return (
     <div>
       <NotificationRecord recordId={recordId} />
@@ -283,7 +157,7 @@ export default function OrderManager({
         }
       />
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-6 grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-[#EBEBEB] bg-white p-5 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -348,177 +222,64 @@ export default function OrderManager({
           </div>
         </div>
 
-        <div
-          id="order-status-filters"
-          className="rounded-2xl border border-[#EBEBEB] bg-white p-5 shadow-[0_8px_30px_rgba(0,0,0,0.03)]"
-        >
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#9A9A9A]">
-            Filter by Status
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {statusFilters.map((item) => {
-              const active = filter === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setFilter(item.id)}
-                  className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${
-                    active
-                      ? "bg-tarto-red text-white"
-                      : "border border-[#E0E0E0] bg-white text-[#555] hover:bg-[#F7F7F7]"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
       </div>
 
-      <div
-        aria-busy={pending}
-        className={`mt-6 overflow-hidden rounded-2xl border border-[#EBEBEB] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.04)] transition-opacity ${pending ? "opacity-60" : ""}`}
-      >
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-[#F0F0F0] text-xs font-semibold uppercase tracking-wide text-[#9A9A9A]">
-                <th className="px-5 py-3.5">Order ID</th>
-                <th className="px-5 py-3.5">Customer</th>
-                <th className="px-5 py-3.5">Date Received</th>
-                <th className="px-5 py-3.5">Needed By</th>
-                <th className="px-5 py-3.5">Occasion</th>
-                <th className="px-5 py-3.5">Status</th>
-                <th className="px-5 py-3.5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pagination.total === 0 ? (
-                <tr>
-                    <td colSpan={7} className="px-5 py-12 text-center text-[#888]">
-                    {search
-                      ? "No orders match this search."
-                      : "No orders in this filter yet."}
-                  </td>
-                </tr>
-              ) : (
-                orders.map((order) => (
-                  <tr
-                    key={order.id}
-                    id={`record-${order.id}`}
-                    tabIndex={-1}
-                    aria-label={order.id === recordId ? "Record selected from notification" : undefined}
-                    className={`scroll-mt-24 border-b border-[#F5F5F5] last:border-0 outline-2 -outline-offset-2 transition-[background-color,outline-color] duration-700 motion-reduce:transition-none ${order.id === highlightedId ? "bg-amber-100 outline-amber-500" : "outline-transparent"}`}
-                  >
-                    <td className="px-5 py-4 font-mono text-xs font-semibold text-[#666]">
-                      {order.code}
-                    </td>
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white ${order.avatarTone}`}
-                        >
-                          {initials(order.name)}
-                        </div>
-                        <div>
-                          <p className="font-semibold text-[#2B2B2B]">
-                            {order.name}
-                          </p>
-                          <p className="text-xs text-[#999]">{order.email || order.phone}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-4 text-[#555]">{order.dateLabel}</td>
-                    <td className="px-5 py-4 text-[#555]">
-                      {order.eventDateLabel ?? "—"}
-                    </td>
-                    <td className="px-5 py-4">
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
-                          occasionStyles[order.occasionTone]
-                        }`}
-                      >
-                        <OccasionIcon tone={order.occasionTone} />
-                        {order.occasion}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4">
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-                          statusStyles[order.status]
-                        }`}
-                      >
-                        {order.status === "responded" ? (
-                          <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                        ) : null}
-                        {order.status === "fulfilled" ? (
-                          <svg
-                            viewBox="0 0 24 24"
-                            className="h-3 w-3 fill-none stroke-current stroke-2"
-                            aria-hidden
-                          >
-                            <path d="m5 12 5 5L20 7" />
-                          </svg>
-                        ) : null}
-                        {statusLabels[order.status]}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4">
-                      <div className="relative flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          title="View"
-                          aria-label={`View ${order.code}`}
-                          onClick={() => {
-                            setMenuId(null);
-                            setSelected(order);
-                          }}
-                          className="rounded-lg p-2 text-[#777] transition hover:bg-[#F5F5F5]"
-                        >
-                          <svg
-                            viewBox="0 0 24 24"
-                            className="h-4 w-4 fill-none stroke-current stroke-2"
-                            aria-hidden
-                          >
-                            <path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z" />
-                            <circle cx="12" cy="12" r="2.5" />
-                          </svg>
-                        </button>
-                        <OrderRowActionsMenu
-                          order={order}
-                          open={menuId === order.id}
-                          onToggle={() =>
-                            setMenuId((current) =>
-                              current === order.id ? null : order.id
-                            )
-                          }
-                          onClose={() => setMenuId(null)}
-                          onViewDetails={() => {
-                            setMenuId(null);
-                            setSelected(order);
-                          }}
-                        />
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <TablePagination
-          page={pagination.page}
-          totalPages={pagination.totalPages}
-          total={pagination.total}
-          from={pagination.from}
-          to={pagination.to}
-          onPageChange={setPage}
-          label="orders"
+      <div className="mt-6">
+        <FilterTabs
+          label="Filter by status"
+          items={statusFilters.map((item) => ({ ...item, count: counts[item.id] }))}
+          active={filter}
+          onChange={setFilter}
         />
       </div>
+
+      <AdminTable
+        busy={pending}
+        headings={["Order", "Customer", "Contact", "Occasion", "Needed by", "Received", { label: "Actions", hidden: true }]}
+        empty={
+          pagination.total === 0
+            ? search
+              ? "No orders match this search."
+              : "No orders in this filter yet."
+            : null
+        }
+        footer={
+          <TablePagination
+            page={pagination.page}
+            totalPages={pagination.totalPages}
+            total={pagination.total}
+            from={pagination.from}
+            to={pagination.to}
+            onPageChange={setPage}
+            label="orders"
+          />
+        }
+      >
+        {orders.map((order) => (
+          <tr
+            key={order.id}
+            id={`record-${order.id}`}
+            tabIndex={-1}
+            aria-label={order.id === recordId ? "Record selected from notification" : undefined}
+            className={`scroll-mt-24 outline-2 -outline-offset-2 transition-[background-color,outline-color] duration-700 motion-reduce:transition-none ${order.id === highlightedId ? "bg-amber-100 outline-amber-500" : "outline-transparent"}`}
+          >
+            <td className="whitespace-nowrap">
+              <button type="button" onClick={() => setSelected(order)} aria-label={`View ${order.code}`} className={`mr-2.5 ${recordLink}`}>
+                {order.code}
+              </button>
+              <StatusBadge tone={statusTones[order.status]}>{statusLabels[order.status]}</StatusBadge>
+            </td>
+            <td className="min-w-32 font-semibold text-[#2B2B2B]">{order.name}</td>
+            <td>{order.email || order.phone}</td>
+            <td className="whitespace-nowrap">{order.occasion}</td>
+            <td className="whitespace-nowrap">{order.eventDateLabel ?? "—"}</td>
+            <td className="whitespace-nowrap">{order.dateLabel}</td>
+            <td>
+              <RowMenu label={order.code} actions={orderActions(order, () => setSelected(order))} />
+            </td>
+          </tr>
+        ))}
+      </AdminTable>
 
       {selected ? (
         <div
@@ -557,7 +318,7 @@ export default function OrderManager({
                     </p>
                     <span
                       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                        statusStyles[selected.status]
+                        toneClasses[statusTones[selected.status]]
                       }`}
                     >
                       {statusLabels[selected.status]}

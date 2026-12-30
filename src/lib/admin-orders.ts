@@ -44,6 +44,31 @@ function statusWhere(filter: OrderFilter): Prisma.CakeOrderWhereInput {
   return {};
 }
 
+/** How many orders each tab would show for this search. */
+export async function countOrdersByFilter(
+  search: string
+): Promise<Record<OrderFilter, number>> {
+  const groups = await prisma.cakeOrder.groupBy({
+    by: ["status"],
+    where: orderWhere("all", search),
+    _count: { _all: true },
+  });
+  const count = (...statuses: string[]) =>
+    groups.reduce(
+      (sum, group) =>
+        statuses.length === 0 || statuses.includes(group.status)
+          ? sum + group._count._all
+          : sum,
+      0
+    );
+  return {
+    all: count(),
+    new: count("NEW"),
+    responded: count("CONTACTED", "QUOTED", "CONFIRMED"),
+    fulfilled: count("COMPLETED"),
+  };
+}
+
 export function orderWhere(
   filter: OrderFilter,
   search: string

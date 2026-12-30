@@ -1,6 +1,8 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { requestItemsSummary } from "@/lib/request-basket";
 import { prisma } from "@/lib/prisma";
+import { getDebtTotals, getSalesFigures, type DebtTotals } from "@/lib/accounting-view";
+import type { SalesFigures } from "@/lib/dashboard-sales";
 import {
   DASHBOARD_PERIODS,
   type DashboardPeriod,
@@ -48,11 +50,6 @@ export type DashboardScheduleItem = {
   detail: string;
 };
 
-export type DashboardSalesBucket = {
-  label: string;
-  revenue: number;
-};
-
 export type DashboardCustomerType = {
   label: string;
   count: number;
@@ -65,11 +62,11 @@ export type DashboardData = {
   comparisonLabel: string;
   completionRate: number;
   completionDelta: number;
-  revenuePeriod: number;
-  revenueDelta: number;
-  totalInquiries: number;
-  completedOrders: number;
-  salesBuckets: DashboardSalesBucket[];
+  /** Real money. Null for staff who may not see sales. */
+  money: { sales: SalesFigures; debts: DebtTotals } | null;
+  /** Requests sent from the website, without orders made at the counter. */
+  websiteInquiries: number;
+  websiteCompleted: number;
   customerTypes: DashboardCustomerType[];
   recentOrders: DashboardRecentOrder[];
   topCakes: DashboardTopCake[];
@@ -96,9 +93,6 @@ const avatarTones = [
 ];
 
 type DateRange = { start: Date; end: Date };
-
-/** One completed order: when it was finished and today's price of its cake. */
-type Sale = { updatedAt: Date; cake: { price: number } | null };
 
 const scheduleSelect = {
   id: true,
@@ -142,10 +136,6 @@ function startOfWeek(date: Date) {
   const diff = day === 0 ? -6 : 1 - day;
   value.setDate(value.getDate() + diff);
   return value;
-}
-
-function inRange(date: Date, range: DateRange) {
-  return date >= range.start && date < range.end;
 }
 
 function getPeriodRange(period: DashboardPeriod, now = new Date()): DateRange {
@@ -230,87 +220,6 @@ function statusMeta(status: string) {
   return { label: "Cancelled", tone: "cancelled" as const };
 }
 
-function estimateValue(price: number | null | undefined) {
-  return price && price > 0 ? price : 0;
-}
-
-function revenueInRange(sales: Sale[], range: DateRange) {
-  return sales
-    .filter((sale) => inRange(sale.updatedAt, range))
-    .reduce((sum, sale) => sum + estimateValue(sale.cake?.price), 0);
-}
-
-function completedCountInRange(sales: Sale[], range: DateRange) {
-  return sales.filter((sale) => inRange(sale.updatedAt, range)).length;
-}
-
-function buildSalesBuckets(
-  period: DashboardPeriod,
-  sales: Sale[],
-  range: DateRange,
-  now = new Date()
-): DashboardSalesBucket[] {
-  const completedInBucket = (bucket: DateRange) => revenueInRange(sales, bucket);
-
-  if (period === "today") {
-    const dayStart = range.start;
-    return Array.from({ length: 8 }, (_, index) => {
-      const start = new Date(dayStart);
-      start.setHours(index * 3, 0, 0, 0);
-      const end = new Date(start);
-      end.setHours(end.getHours() + 3);
-      const revenue = completedInBucket({ start, end });
-      const hour = start.getHours();
-      const label =
-        hour === 0 ? "12am" : hour < 12 ? `${hour}am` : hour === 12 ? "12pm" : `${hour - 12}pm`;
-      return { label, revenue };
-    });
-  }
-
-  if (period === "week") {
-    return Array.from({ length: 7 }, (_, index) => {
-      const start = addDays(range.start, index);
-      const end = addDays(start, 1);
-      const revenue = completedInBucket({ start, end });
-      return {
-        label: start.toLocaleDateString("en-US", { weekday: "short" }),
-        revenue,
-      };
-    });
-  }
-
-  if (period === "month") {
-    const monthEnd = range.end;
-    const buckets: DashboardSalesBucket[] = [];
-    let cursor = new Date(range.start);
-
-    while (cursor < monthEnd) {
-      const start = new Date(cursor);
-      const end = addDays(start, 7);
-      const bucketEnd = end > monthEnd ? monthEnd : end;
-      const revenue = completedInBucket({ start, end: bucketEnd });
-      buckets.push({
-        label: start.toLocaleDateString("en-US", { day: "numeric", month: "short" }),
-        revenue,
-      });
-      cursor = bucketEnd;
-    }
-
-    return buckets.slice(0, 5);
-  }
-
-  const year = now.getFullYear();
-  return Array.from({ length: 12 }, (_, index) => {
-    const start = new Date(year, index, 1);
-    const end = new Date(year, index + 1, 1);
-    const revenue = completedInBucket({ start, end });
-    return {
-      label: start.toLocaleDateString("en-US", { month: "short" }),
-      revenue,
-    };
-  }).slice(0, now.getMonth() + 1);
-}
-
 /** The calendar goes back one year, so old unfinished orders do not pile up. */
 function scheduleStart(now: Date) {
   return new Date(now.getFullYear() - 1, now.getMonth(), 1);
@@ -358,7 +267,8 @@ function buildScheduleItems(orders: ScheduleRecord[]): DashboardScheduleItem[] {
 }
 
 export async function getDashboardData(
-  period: DashboardPeriod = "month"
+  period: DashboardPeriod = "month",
+  { showMoney = false }: { showMoney?: boolean } = {}
 ): Promise<DashboardData> {
   const now = new Date();
   const range = getPeriodRange(period, now);
@@ -366,22 +276,26 @@ export async function getDashboardData(
 
   const inPeriod = { createdAt: { gte: range.start, lt: range.end } };
 
-  // The database does the counting. Only finished orders in the compared
-  // periods, open orders on the calendar and the six newest are loaded.
-  const [statusCounts, sales, occasionGroups, cakeGroups, recent, scheduled] =
+  // The database does the counting. Only open orders on the
+  // calendar and the six newest are loaded.
+  const completedIn = ({ start, end }: DateRange) =>
+    prisma.cakeOrder.count({
+      where: { status: "COMPLETED", updatedAt: { gte: start, lt: end } },
+    });
+  const [money, statusCounts, completedCurrent, completedPrevious, occasionGroups, cakeGroups, recent, scheduled] =
     await Promise.all([
+      showMoney
+        ? Promise.all([getSalesFigures(period), getDebtTotals("")]).then(
+            ([sales, debts]) => ({ sales, debts })
+          )
+        : null,
       prisma.cakeOrder.groupBy({
-        by: ["status"],
+        by: ["status", "atCounter"],
         where: inPeriod,
         _count: { _all: true },
       }),
-      prisma.cakeOrder.findMany({
-        where: {
-          status: "COMPLETED",
-          updatedAt: { gte: previousRange.start, lt: range.end },
-        },
-        select: { updatedAt: true, cake: { select: { price: true } } },
-      }),
+      completedIn(range),
+      completedIn(previousRange),
       prisma.cakeOrder.groupBy({
         by: ["occasionId"],
         where: inPeriod,
@@ -424,31 +338,28 @@ export async function getDashboardData(
     }),
   ]);
 
-  const countFor = (status: string) =>
-    statusCounts.find((group) => group.status === status)?._count._all ?? 0;
-  const totalInquiries = statusCounts.reduce((sum, group) => sum + group._count._all, 0);
-  const completedOrders = countFor("COMPLETED");
-  const activeOrders = totalInquiries - countFor("CANCELLED");
+  const countOrders = (matches: (group: (typeof statusCounts)[number]) => boolean) =>
+    statusCounts
+      .filter(matches)
+      .reduce((sum, group) => sum + group._count._all, 0);
+  const completedOrders = countOrders((group) => group.status === "COMPLETED");
+  const activeOrders = countOrders((group) => group.status !== "CANCELLED");
+  const websiteInquiries = countOrders((group) => !group.atCounter);
+  const websiteCompleted = countOrders(
+    (group) => !group.atCounter && group.status === "COMPLETED"
+  );
 
   const completionRate =
     activeOrders > 0
       ? Math.round((completedOrders / activeOrders) * 100)
       : 0;
 
-  const revenuePeriod = revenueInRange(sales, range);
-  const revenuePrevious = revenueInRange(sales, previousRange);
-  const revenueDelta = revenuePeriod - revenuePrevious;
-
-  const completedCurrent = completedCountInRange(sales, range);
-  const completedPrevious = completedCountInRange(sales, previousRange);
   const completionDelta =
     completedPrevious > 0
       ? Math.round(((completedCurrent - completedPrevious) / completedPrevious) * 100)
       : completedCurrent > 0
         ? 100
         : 0;
-
-  const salesBuckets = buildSalesBuckets(period, sales, range, now);
 
   const occasionNames = new Map(occasions.map((item) => [item.id, item.name.trim()]));
   const labelCounts = new Map<string, number>();
@@ -505,7 +416,9 @@ export async function getDashboardData(
 
   const recentOrders: DashboardRecentOrder[] = recent.map((order, index) => {
       const occasion =
-        order.occasionOther?.trim() || order.occasion?.name || "Custom";
+        order.occasionOther?.trim() ||
+        order.occasion?.name ||
+        (order.atCounter ? "Walk-in" : "Custom");
       const status = statusMeta(order.status);
 
       return {
@@ -516,7 +429,8 @@ export async function getDashboardData(
         occasion,
         occasionTone: occasionTone(occasion, order.occasion?.slug),
         cakeName: order.cakeName ?? order.cake?.name ?? null,
-        value: estimateValue(order.cake?.price),
+        // The price agreed with the customer, or the list price before that.
+        value: order.agreedPrice ?? order.cake?.price ?? 0,
         eventDateLabel: order.eventDate
           ? order.eventDate.toLocaleDateString("en-US", {
               month: "short",
@@ -539,11 +453,9 @@ export async function getDashboardData(
     comparisonLabel: comparisonLabel(period),
     completionRate,
     completionDelta,
-    revenuePeriod,
-    revenueDelta,
-    totalInquiries,
-    completedOrders,
-    salesBuckets,
+    money,
+    websiteInquiries,
+    websiteCompleted,
     customerTypes,
     recentOrders,
     topCakes,

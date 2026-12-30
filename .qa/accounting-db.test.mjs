@@ -212,3 +212,21 @@ test('sales and expenses reports match the closed day, by trading day', async ()
   assert.equal(new Set(pages).size, sales.pagination.total);
   assert.deepEqual(exported, pages);
 });
+
+test('the dashboard and the Sales page agree, and walk-ins are counted', async () => {
+  const { getSalesFigures } = await import('../src/lib/accounting-view.ts');
+  const { getReport } = await import('../src/lib/accounting-report.ts');
+  const report = await getReport('sales', { period: 'custom', from: '2026-01-01', to: '2026-12-31' });
+  const year = await getSalesFigures('year', '2026-12-31');
+  assert.ok(year.total > 0);
+  assert.equal(year.total, report.total);
+  assert.equal(year.buckets.reduce((sum, item) => sum + item.revenue, 0), report.total);
+  const walkIns = await prisma.payment.aggregate({
+    where: { voidedAt: null, OR: [{ orderId: null }, { order: { atCounter: true } }] },
+    _sum: { amount: true }, _count: { _all: true },
+  });
+  assert.deepEqual(year.walkIns, { amount: walkIns._sum.amount, count: walkIns._count._all });
+  assert.ok(walkIns._sum.amount < year.total, 'payments for website orders are not walk-ins');
+  const next = await getSalesFigures('year', '2027-06-01');
+  assert.deepEqual([next.total, next.change], [0, -report.total]);
+});

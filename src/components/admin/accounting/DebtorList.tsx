@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { cardClass } from "@/components/admin/accounting/fields";
 import SaleForm from "@/components/admin/accounting/SaleForm";
 import AdminDialog from "@/components/admin/AdminDialog";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
+import AdminTable, { Amount, subText, wideOnly } from "@/components/admin/table/AdminTable";
 import TablePagination from "@/components/admin/TablePagination";
 import { useServerTable } from "@/components/admin/useServerTable";
 import { formatPrice } from "@/data/cakes";
@@ -44,37 +44,51 @@ export default function DebtorList({ debtors, totals, pagination, search, method
         <strong className="text-lg text-[#2B2B2B]">{formatPrice(totals.owed)}</strong>
       </p>
 
-      <div aria-busy={pending} className={`${cardClass} mt-3 overflow-hidden ${pending ? "opacity-60" : ""}`}>
-        {debtors.length === 0 ? (
-          <p className="px-5 py-12 text-center text-sm text-[#777]">
-            {search ? "No debtors match this search." : "Nobody owes you money."}
-          </p>
-        ) : (
-          <ul>
-            {debtors.map((debtor) => (
-              <li key={debtor.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-[#F5F5F5] px-5 py-4 text-sm last:border-0">
-                <div className="min-w-0">
-                  <p className="font-semibold text-[#2B2B2B]">{debtor.name}</p>
-                  <a href={`tel:${debtor.phone}`} className="text-[#2563EB] hover:underline">{debtor.phone}</a>
-                  <p className="text-xs text-[#777]">{debtor.cake} · {debtor.code} · since {debtor.sinceLabel}</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                  <div className="tabular-nums sm:text-right">
-                    <p className="font-bold text-tarto-red">Owes {formatPrice(debtor.agreedPrice - debtor.paid)}</p>
-                    <p className="text-xs text-[#777]">Paid {formatPrice(debtor.paid)} of {formatPrice(debtor.agreedPrice)}</p>
-                  </div>
-                  {openDay ? (
-                    <button type="button" onClick={() => setPaying(debtor)} aria-label={`Record payment from ${debtor.name}`} className="rounded-xl border border-[#E0E0E0] bg-white px-3.5 py-2 text-sm font-semibold text-[#333] transition hover:bg-[#F7F7F7]">
-                      Record payment
-                    </button>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        <TablePagination {...pagination} onPageChange={setPage} label="debtors" />
-      </div>
+      <AdminTable
+        busy={pending}
+        className="mt-3"
+        headings={[
+          "Owes",
+          "Customer",
+          { label: "Phone", className: wideOnly },
+          { label: "Cake", className: wideOnly },
+          { label: "Paid so far", className: wideOnly },
+          { label: "Since", className: wideOnly },
+          ...(openDay ? [{ label: "Actions", hidden: true }] : []),
+        ]}
+        empty={debtors.length > 0 ? null : search ? "No debtors match this search." : "Nobody owes you money."}
+        footer={<TablePagination {...pagination} onPageChange={setPage} label="debtors" />}
+      >
+        {debtors.map((debtor) => (
+          <tr key={debtor.id}>
+            <td><Amount value={debtor.agreedPrice - debtor.paid} className="text-tarto-red" /></td>
+            <td className="min-w-28">
+              <p className="font-semibold text-[#2B2B2B]">{debtor.name}</p>
+              <p className={subText}>{debtor.code}</p>
+              <div className="sm:hidden">
+                <a href={`tel:${debtor.phone}`} className="text-[#2563EB] hover:underline">{debtor.phone}</a>
+                <p className={subText}>{debtor.cake} · since {debtor.sinceLabel}</p>
+              </div>
+            </td>
+            <td className={`whitespace-nowrap ${wideOnly}`}>
+              <a href={`tel:${debtor.phone}`} className="text-[#2563EB] hover:underline">{debtor.phone}</a>
+            </td>
+            <td className={wideOnly}>{debtor.cake}</td>
+            <td className={`whitespace-nowrap ${wideOnly}`}>
+              <Amount value={debtor.paid} />
+              <p className={subText}>of {formatPrice(debtor.agreedPrice)}</p>
+            </td>
+            <td className={`whitespace-nowrap ${wideOnly}`}>{debtor.sinceLabel}</td>
+            {openDay ? (
+              <td className="text-right">
+                <button type="button" onClick={() => setPaying(debtor)} aria-label={`Record payment from ${debtor.name}`} className="rounded-lg border border-[#DCDCE0] bg-white px-3 py-1.5 text-xs font-semibold text-[#333] transition hover:bg-[#F7F7F7] sm:whitespace-nowrap">
+                  Record payment
+                </button>
+              </td>
+            ) : null}
+          </tr>
+        ))}
+      </AdminTable>
 
       <AdminDialog open={paying !== null} title="Record payment" description={`This is added to the sales of ${openDay ?? "the open day"}.`} onClose={close}>
         {paying ? <SaleForm methods={methods} debtor={paying} onDone={close} /> : null}

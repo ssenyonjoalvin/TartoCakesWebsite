@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { useEffect, useState } from "react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
+import AdminTable, { recordLink, StatusBadge, type Tone } from "@/components/admin/table/AdminTable";
+import FilterTabs from "@/components/admin/table/FilterTabs";
+import RowMenu, { type RowAction } from "@/components/admin/table/RowMenu";
 import TablePagination from "@/components/admin/TablePagination";
 import { tableQuery, useServerTable } from "@/components/admin/useServerTable";
 import {
@@ -19,63 +21,33 @@ const filters = [
   { id: "active", label: "Past Clients" },
 ] as const;
 
-const statusStyles = {
-  quote: "bg-[#E8EFD8] text-[#4F5D2F]",
-  inactive: "bg-[#EBEBEB] text-[#555]",
-  active: "bg-tarto-red text-white",
-} as const;
-
-const MENU_WIDTH = 180;
-const MENU_HEIGHT = 220;
-const MENU_GAP = 6;
-const MENU_EDGE = 12;
-
-type MenuPlacement = {
-  id: string;
-  top?: number;
-  bottom?: number;
-  left: number;
+const statusTones: Record<CustomerRow["status"], Tone> = {
+  quote: "wait",
+  inactive: "muted",
+  active: "good",
 };
 
-function placeActionsMenu(
-  anchor: DOMRect,
-  size: { width: number; height: number } = {
-    width: MENU_WIDTH,
-    height: MENU_HEIGHT,
+async function copyEmail(email: string) {
+  try {
+    await navigator.clipboard.writeText(email);
+  } catch {
+    // Ignore clipboard failures.
   }
-): Omit<MenuPlacement, "id"> {
-  const spaceBelow = window.innerHeight - anchor.bottom - MENU_EDGE;
-  const spaceAbove = anchor.top - MENU_EDGE;
-  const openUp = spaceBelow < size.height && spaceAbove > spaceBelow;
-
-  const maxLeft = Math.max(MENU_EDGE, window.innerWidth - size.width - MENU_EDGE);
-  const left = Math.min(maxLeft, Math.max(MENU_EDGE, anchor.right - size.width));
-
-  if (openUp) {
-    const bottom = window.innerHeight - anchor.top + MENU_GAP;
-    if (anchor.top - MENU_GAP - size.height < MENU_EDGE) {
-      return { left, top: MENU_EDGE };
-    }
-    return { left, bottom };
-  }
-
-  const top = anchor.bottom + MENU_GAP;
-  if (top + size.height > window.innerHeight - MENU_EDGE) {
-    return {
-      left,
-      top: Math.max(MENU_EDGE, window.innerHeight - size.height - MENU_EDGE),
-    };
-  }
-  return { left, top };
 }
 
-function initials(name: string) {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
+function customerActions(customer: CustomerRow, onHistory: () => void): RowAction[] {
+  const { email, phone } = customer;
+  return [
+    { label: "View history", onSelect: onHistory },
+    ...(email !== "—"
+      ? [
+          { label: "Email customer", href: `mailto:${email}` },
+          { label: "Copy email", onSelect: () => void copyEmail(email) },
+        ]
+      : []),
+    ...(phone !== "—" ? [{ label: "Call customer", href: `tel:${phone}` }] : []),
+    { label: "Open inquiries", href: "/admin/orders" },
+  ];
 }
 
 type Props = {
@@ -83,6 +55,7 @@ type Props = {
   pagination: PageInfo;
   filter: CustomerFilter;
   search: string;
+  counts: Record<CustomerFilter, number>;
 };
 
 export default function CustomerDirectory({
@@ -90,56 +63,10 @@ export default function CustomerDirectory({
   pagination,
   filter,
   search,
+  counts,
 }: Props) {
   const { pending, setFilter, setPage } = useServerTable(filter, search);
   const [selected, setSelected] = useState<CustomerRow | null>(null);
-  const [menu, setMenu] = useState<MenuPlacement | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const anchorRef = useRef<HTMLButtonElement | null>(null);
-
-  const menuCustomer = menu
-    ? (customers.find((item) => item.id === menu.id) ?? null)
-    : null;
-
-  useEffect(() => {
-    if (!menu) return;
-
-    function close() {
-      setMenu(null);
-    }
-
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") close();
-    }
-
-    window.addEventListener("resize", close);
-    window.addEventListener("scroll", close, true);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("resize", close);
-      window.removeEventListener("scroll", close, true);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [menu]);
-
-  useLayoutEffect(() => {
-    if (!menu || !menuRef.current || !anchorRef.current) return;
-    const next = placeActionsMenu(
-      anchorRef.current.getBoundingClientRect(),
-      {
-        width: menuRef.current.offsetWidth,
-        height: menuRef.current.offsetHeight,
-      }
-    );
-    if (
-      next.left !== menu.left ||
-      next.top !== menu.top ||
-      next.bottom !== menu.bottom
-    ) {
-      setMenu({ id: menu.id, ...next });
-    }
-  }, [menu]);
-
   useEffect(() => {
     if (!selected) return;
     function onKeyDown(event: KeyboardEvent) {
@@ -153,37 +80,6 @@ export default function CustomerDirectory({
       document.body.style.overflow = previous;
     };
   }, [selected]);
-
-  function openHistory(customer: CustomerRow) {
-    setMenu(null);
-    setSelected(customer);
-  }
-
-  function toggleMenu(
-    customer: CustomerRow,
-    event: React.MouseEvent<HTMLButtonElement>
-  ) {
-    if (menu?.id === customer.id) {
-      setMenu(null);
-      anchorRef.current = null;
-      return;
-    }
-    anchorRef.current = event.currentTarget;
-    setMenu({
-      id: customer.id,
-      ...placeActionsMenu(event.currentTarget.getBoundingClientRect()),
-    });
-  }
-
-  async function copyEmail(email: string) {
-    setMenu(null);
-    if (!email || email === "—") return;
-    try {
-      await navigator.clipboard.writeText(email);
-    } catch {
-      // Ignore clipboard failures.
-    }
-  }
 
   return (
     <div>
@@ -206,204 +102,57 @@ export default function CustomerDirectory({
         }
       />
 
-      <div className="mt-6 flex flex-wrap gap-2">
-        {filters.map((item) => {
-          const active = filter === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setMenu(null);
-                setFilter(item.id);
-              }}
-              className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
-                active
-                  ? "bg-tarto-red text-white"
-                  : "border border-[#E0E0E0] bg-white text-[#444] hover:bg-[#F7F7F7]"
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
-
-      <div
-        aria-busy={pending}
-        className={`mt-5 overflow-hidden rounded-2xl border border-[#EBEBEB] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.04)] transition-opacity ${pending ? "opacity-60" : ""}`}
-      >
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-[#F0F0F0] text-xs font-semibold uppercase tracking-wide text-[#9A9A9A]">
-                <th className="px-5 py-3.5 font-semibold">Name</th>
-                <th className="px-5 py-3.5 font-semibold">Email &amp; Phone</th>
-                <th className="px-5 py-3.5 font-semibold">Last Inquiry</th>
-                <th className="px-5 py-3.5 font-semibold">Status</th>
-                <th className="px-5 py-3.5 text-right font-semibold">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pagination.total === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-5 py-12 text-center text-[#888]">
-                    {search
-                      ? "No customers match this search."
-                      : filter === "all"
-                        ? "No customers yet. They will show here after their first quote request."
-                        : "No customers in this filter yet."}
-                  </td>
-                </tr>
-              ) : (
-                customers.map((customer) => (
-                  <tr
-                    key={customer.id}
-                    className="border-b border-[#F5F5F5] last:border-0"
-                  >
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white ${customer.avatarTone}`}
-                        >
-                          {initials(customer.name)}
-                        </div>
-                        <div>
-                          <p className="font-semibold text-[#2B2B2B]">
-                            {customer.name}
-                          </p>
-                          <p className="text-xs text-[#999]">ID: {customer.code}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-4">
-                      <p className="text-[#2B2B2B]">{customer.email}</p>
-                      <p className="text-xs text-[#999]">{customer.phone}</p>
-                    </td>
-                    <td className="px-5 py-4 text-[#555]">{customer.lastInquiry}</td>
-                    <td className="px-5 py-4">
-                      <span
-                        className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusStyles[customer.status]}`}
-                      >
-                        {statusLabels[customer.status]}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4">
-                      <div className="relative flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          title="View history"
-                          aria-label={`View history for ${customer.name}`}
-                          onClick={() => openHistory(customer)}
-                          className="rounded-lg p-2 text-[#2563EB] transition hover:bg-[#EFF6FF]"
-                        >
-                          <svg viewBox="0 0 24 24" className="h-4 w-4 fill-none stroke-current stroke-2" aria-hidden>
-                            <circle cx="12" cy="12" r="8" />
-                            <path d="M12 8v4l2.5 2.5" />
-                          </svg>
-                        </button>
-                        <button
-                          type="button"
-                          title="More"
-                          aria-label={`More actions for ${customer.name}`}
-                          aria-expanded={menu?.id === customer.id}
-                          onClick={(event) => toggleMenu(customer, event)}
-                          className="rounded-lg p-2 text-[#444] transition hover:bg-[#F5F5F5] hover:text-tarto-red"
-                        >
-                          <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current" aria-hidden>
-                            <circle cx="12" cy="5" r="1.5" />
-                            <circle cx="12" cy="12" r="1.5" />
-                            <circle cx="12" cy="19" r="1.5" />
-                          </svg>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <TablePagination
-          page={pagination.page}
-          totalPages={pagination.totalPages}
-          total={pagination.total}
-          from={pagination.from}
-          to={pagination.to}
-          onPageChange={(page) => {
-            setMenu(null);
-            setPage(page);
-          }}
-          label="customers"
+      <div className="mt-6">
+        <FilterTabs
+          label="Filter customers"
+          items={filters.map((item) => ({ ...item, count: counts[item.id] }))}
+          active={filter}
+          onChange={setFilter}
         />
       </div>
 
-      {menu && menuCustomer ? (
-        <>
-          <button
-            type="button"
-            aria-label="Close menu"
-            className="fixed inset-0 z-40 cursor-default"
-            onClick={() => setMenu(null)}
+      <AdminTable
+        busy={pending}
+        headings={["Customer", "ID", "Email", "Phone", "Last inquiry", { label: "Actions", hidden: true }]}
+        empty={
+          pagination.total === 0
+            ? search
+              ? "No customers match this search."
+              : filter === "all"
+                ? "No customers yet. They will show here after their first quote request."
+                : "No customers in this filter yet."
+            : null
+        }
+        footer={
+          <TablePagination
+            page={pagination.page}
+            totalPages={pagination.totalPages}
+            total={pagination.total}
+            from={pagination.from}
+            to={pagination.to}
+            onPageChange={setPage}
+            label="customers"
           />
-          <div
-            ref={menuRef}
-            role="menu"
-            className="fixed z-50 min-w-[180px] rounded-xl border border-[#E8E8E8] bg-white py-1 shadow-[0_12px_40px_rgba(0,0,0,0.12)]"
-            style={{
-              top: menu.top,
-              bottom: menu.bottom,
-              left: menu.left,
-            }}
-          >
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => openHistory(menuCustomer)}
-              className="block w-full px-4 py-2 text-left text-sm text-[#444] hover:bg-[#F7F7F7]"
-            >
-              View history
-            </button>
-            {menuCustomer.email !== "—" ? (
-              <a
-                href={`mailto:${menuCustomer.email}`}
-                role="menuitem"
-                onClick={() => setMenu(null)}
-                className="block w-full px-4 py-2 text-left text-sm text-[#444] hover:bg-[#F7F7F7]"
-              >
-                Email customer
-              </a>
-            ) : null}
-            {menuCustomer.phone !== "—" ? (
-              <a
-                href={`tel:${menuCustomer.phone}`}
-                role="menuitem"
-                onClick={() => setMenu(null)}
-                className="block w-full px-4 py-2 text-left text-sm text-[#444] hover:bg-[#F7F7F7]"
-              >
-                Call customer
-              </a>
-            ) : null}
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => copyEmail(menuCustomer.email)}
-              className="block w-full px-4 py-2 text-left text-sm text-[#444] hover:bg-[#F7F7F7]"
-            >
-              Copy email
-            </button>
-            <Link
-              href="/admin/orders"
-              role="menuitem"
-              onClick={() => setMenu(null)}
-              className="block w-full px-4 py-2 text-left text-sm text-[#444] hover:bg-[#F7F7F7]"
-            >
-              Open inquiries
-            </Link>
-          </div>
-        </>
-      ) : null}
+        }
+      >
+        {customers.map((customer) => (
+          <tr key={customer.id}>
+            <td className="min-w-52">
+              <button type="button" onClick={() => setSelected(customer)} aria-label={`View history for ${customer.name}`} className={`mr-2.5 ${recordLink}`}>
+                {customer.name}
+              </button>
+              <StatusBadge tone={statusTones[customer.status]}>{statusLabels[customer.status]}</StatusBadge>
+            </td>
+            <td className="whitespace-nowrap">{customer.code}</td>
+            <td>{customer.email}</td>
+            <td className="whitespace-nowrap">{customer.phone}</td>
+            <td className="whitespace-nowrap">{customer.lastInquiry}</td>
+            <td>
+              <RowMenu label={customer.name} actions={customerActions(customer, () => setSelected(customer))} />
+            </td>
+          </tr>
+        ))}
+      </AdminTable>
 
       {selected ? (
         <div

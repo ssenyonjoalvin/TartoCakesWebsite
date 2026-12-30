@@ -1,14 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { cardClass, inputClass, labelClass, secondaryButton } from "@/components/admin/accounting/fields";
+import { secondaryButton } from "@/components/admin/accounting/fields";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
+import AdminTable, { Amount, recordLink, StatusBadge, subText } from "@/components/admin/table/AdminTable";
+import FilterTabs from "@/components/admin/table/FilterTabs";
 import TablePagination from "@/components/admin/TablePagination";
 import { tableQuery, useServerTable } from "@/components/admin/useServerTable";
 import { formatPrice } from "@/data/cakes";
 import type { ReportFilters, ReportKind, ReportRow } from "@/lib/accounting-report";
 import type { PageInfo } from "@/lib/admin-table-query";
 import { REPORT_PERIODS } from "@/lib/report-range";
+
+const controlClass =
+  "rounded-lg border border-[#DCDCE0] bg-white px-3 py-2 text-base text-[#333] outline-none focus:border-tarto-red/40 sm:text-sm";
 
 type Props = {
   kind: ReportKind;
@@ -63,34 +68,24 @@ export default function EntryReport({ kind, rows, filters, methods, pagination, 
         }
       />
 
-      <div className={`${cardClass} mt-6 p-5`}>
-        <div role="group" aria-label="Period" className="flex flex-wrap gap-2">
-          {REPORT_PERIODS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={period === item.id}
-              onClick={() =>
-                // Choosing dates starts from the days already on screen.
-                change({
-                  period: item.id === "month" ? "" : item.id,
-                  from: item.id === "custom" ? from : "",
-                  to: item.id === "custom" ? to : "",
-                })
-              }
-              className={`rounded-full px-3.5 py-2 text-sm font-semibold transition ${
-                period === item.id ? "bg-tarto-red text-white" : "border border-[#E0E0E0] bg-white text-[#555] hover:bg-[#F7F7F7]"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <FilterTabs
+          label="Period"
+          items={REPORT_PERIODS}
+          active={period}
+          onChange={(id) =>
+            // Choosing dates starts from the days already on screen.
+            change({
+              period: id === "month" ? "" : id,
+              from: id === "custom" ? from : "",
+              to: id === "custom" ? to : "",
+            })
+          }
+        />
           {period === "custom" ? (
             ([["from", "From", from], ["to", "To", to]] as const).map(([name, label, value]) => (
-              <div key={name}>
-                <label htmlFor={name} className={labelClass}>{label}</label>
+              <div key={name} className="flex items-center gap-2">
+                <label htmlFor={name} className="text-sm font-semibold text-[#444]">{label}</label>
                 <input
                   // Remounts when the address changes, so Back shows the right date.
                   key={value}
@@ -102,18 +97,17 @@ export default function EntryReport({ kind, rows, filters, methods, pagination, 
                     if (event.target.value !== value) change({ [name]: event.target.value });
                   }}
                   onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
-                  className={inputClass}
+                  className={controlClass}
                 />
               </div>
             ))
           ) : null}
-          <div>
-            <label htmlFor="method" className={labelClass}>{text.method}</label>
-            <select id="method" value={methodId} onChange={(event) => change({ method: event.target.value })} className={inputClass}>
-              <option value="">Every method</option>
-              {methods.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}
-            </select>
-          </div>
+        <div>
+          <label htmlFor="method" className="sr-only">{text.method}</label>
+          <select id="method" value={methodId} onChange={(event) => change({ method: event.target.value })} className={controlClass}>
+            <option value="">Every method</option>
+            {methods.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}
+          </select>
         </div>
       </div>
 
@@ -123,52 +117,34 @@ export default function EntryReport({ kind, rows, filters, methods, pagination, 
         {pagination.total > counted ? `, not counting ${pagination.total - counted} cancelled` : ""}
       </p>
 
-      <div aria-busy={pending} className={`${cardClass} mt-3 overflow-hidden transition-opacity ${pending ? "opacity-60" : ""}`}>
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-[#F0F0F0] text-xs font-semibold uppercase tracking-wide text-[#777]">
-                <th className="px-5 py-3.5">Day</th>
-                <th className="px-5 py-3.5">{text.party}</th>
-                <th className="px-5 py-3.5">{text.method}</th>
-                <th className="px-5 py-3.5">Recorded by</th>
-                <th className="px-5 py-3.5 text-right">Amount</th>
-              </tr>
-            </thead>
-            <tbody className="text-[#555]">
-              {rows.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-5 py-12 text-center text-[#777]">
-                    No {text.many} match these filters.
-                  </td>
-                </tr>
-              ) : rows.map((row) => (
-                <tr key={row.id} className="border-b border-[#F5F5F5] align-top last:border-0">
-                  <td className="whitespace-nowrap px-5 py-4">
-                    <Link href={`/admin/accounting/history/${row.dayId}`} className="font-semibold text-[#2563EB] hover:underline">{row.dateLabel}</Link>
-                  </td>
-                  <td className="min-w-44 px-5 py-4">
-                    <p className={`font-semibold ${row.voided ? "text-[#777] line-through" : "text-[#2B2B2B]"}`}>{row.title}</p>
-                    {row.details || row.orderCode ? (
-                      <p className="text-xs text-[#777]">{[row.details, row.orderCode].filter(Boolean).join(" · ")}</p>
-                    ) : null}
-                    {row.voided ? <p className="mt-1 text-xs font-semibold text-tarto-red">Cancelled by {row.voided.by}: {row.voided.reason}</p> : null}
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-4">{row.method}</td>
-                  <td className="whitespace-nowrap px-5 py-4">
-                    {row.recordedBy}
-                    <span className="block text-xs text-[#777]">{row.time}</span>
-                  </td>
-                  <td className={`whitespace-nowrap px-5 py-4 text-right font-bold tabular-nums ${row.voided ? "text-[#777] line-through" : "text-[#2B2B2B]"}`}>
-                    {formatPrice(row.amount)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <TablePagination {...pagination} onPageChange={setPage} label={text.many} />
-      </div>
+      <AdminTable
+        busy={pending}
+        className="mt-3"
+        headings={["Amount", text.party, ...(kind === "sales" ? ["Details"] : []), text.method, "Day", "Recorded"]}
+        empty={rows.length === 0 ? `No ${text.many} match these filters.` : null}
+        footer={<TablePagination {...pagination} onPageChange={setPage} label={text.many} />}
+      >
+        {rows.map((row) => (
+          <tr key={row.id} className="align-top">
+            <td><Amount value={row.amount} className={row.voided ? "text-[#6B6B6B] line-through" : undefined} /></td>
+            <td className="min-w-40">
+              <span className={`mr-2 font-semibold ${row.voided ? "text-[#6B6B6B] line-through" : "text-[#2B2B2B]"}`}>{row.title}</span>
+              {row.voided ? <StatusBadge tone="bad">Cancelled</StatusBadge> : null}
+              {row.orderCode ? <p className={subText}>{row.orderCode}</p> : null}
+              {row.voided ? <p className="text-xs text-[#A32222]">By {row.voided.by}: {row.voided.reason}</p> : null}
+            </td>
+            {kind === "sales" ? <td className="min-w-36">{row.details || "—"}</td> : null}
+            <td className="whitespace-nowrap">{row.method}</td>
+            <td className="whitespace-nowrap">
+              <Link href={`/admin/accounting/history/${row.dayId}`} className={recordLink}>{row.dateLabel}</Link>
+            </td>
+            <td className="whitespace-nowrap">
+              {row.time}
+              <p className={subText}>{row.recordedBy}</p>
+            </td>
+          </tr>
+        ))}
+      </AdminTable>
     </div>
   );
 }

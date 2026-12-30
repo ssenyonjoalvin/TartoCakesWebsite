@@ -9,7 +9,8 @@ import {
 import AdminDialog from "@/components/admin/AdminDialog";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import { matchesSearch, useAdminSearch } from "@/components/admin/AdminSearch";
-import ConfirmDeleteForm from "@/components/admin/ConfirmDeleteForm";
+import AdminTable, { subText } from "@/components/admin/table/AdminTable";
+import RowMenu from "@/components/admin/table/RowMenu";
 import { submitWithoutReset } from "@/components/admin/submitWithoutReset";
 import {
   EDITOR_PERMISSIONS,
@@ -141,68 +142,46 @@ export default function StaffRoleManager({ roles }: { roles: StaffRoleRow[] }) {
         ) : null}
       </AdminDialog>
 
-      <div className="mt-6 overflow-x-auto rounded-2xl border border-[#EBEBEB] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.04)]">
-        <table className="min-w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-[#F0F0F0] text-xs font-semibold uppercase tracking-wide text-[#777]">
-              <th className="px-5 py-3.5">Role</th>
-              <th className="px-5 py-3.5">Can do</th>
-              <th className="px-5 py-3.5">Staff</th>
-              <th className="px-5 py-3.5 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="text-[#555]">
-            <tr className="border-b border-[#F5F5F5]">
-              <td className="px-5 py-4 font-semibold text-[#2B2B2B]">Admin</td>
-              <td className="px-5 py-4">Everything, including staff accounts, roles and the WhatsApp number</td>
-              <td className="px-5 py-4">—</td>
-              <td className="px-5 py-4 text-right text-xs text-[#777]">Built in</td>
-            </tr>
-            <tr className="border-b border-[#F5F5F5]">
-              <td className="px-5 py-4 font-semibold text-[#2B2B2B]">Editor</td>
-              <td className="px-5 py-4">{labels(EDITOR_PERMISSIONS)}</td>
-              <td className="px-5 py-4">—</td>
-              <td className="px-5 py-4 text-right text-xs text-[#777]">Built in</td>
-            </tr>
-            {visible.map((role) => (
-              <tr key={role.id} className="border-b border-[#F5F5F5] last:border-0">
-                <td className="px-5 py-4 font-semibold text-[#2B2B2B]">{role.name}</td>
-                <td className="px-5 py-4">{labels(role.permissions) || "Nothing yet"}</td>
-                <td className="px-5 py-4">{role.userCount}</td>
-                <td className="px-5 py-4">
-                  <div className="flex items-center justify-end gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setEditing(role)}
-                      aria-label={`Edit ${role.name}`}
-                      className="text-sm font-semibold text-[#2563EB] hover:underline"
-                    >
-                      Edit
-                    </button>
-                    {role.userCount === 0 ? (
-                      <ConfirmDeleteForm
-                        action={deleteStaffRole}
-                        message={`Delete the role "${role.name}"? This cannot be undone.`}
-                      >
-                        <input type="hidden" name="id" value={role.id} />
-                        <button
-                          type="submit"
-                          aria-label={`Delete ${role.name}`}
-                          className="text-sm font-semibold text-tarto-red hover:underline"
-                        >
-                          Delete
-                        </button>
-                      </ConfirmDeleteForm>
-                    ) : (
-                      <span className="text-xs text-[#777]">In use</span>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <AdminTable className="mt-6" headings={["Role", "Can do", "Staff", { label: "Actions", hidden: true }]}>
+        {[
+          { name: "Admin", can: "Everything, including staff accounts, roles and the WhatsApp number" },
+          { name: "Editor", can: labels(EDITOR_PERMISSIONS) },
+        ].map((role) => (
+          <tr key={role.name}>
+            <td className="font-semibold text-[#2B2B2B]">{role.name}</td>
+            <td className="min-w-60">{role.can}</td>
+            <td>—</td>
+            <td className={`whitespace-nowrap text-right ${subText}`}>Built in</td>
+          </tr>
+        ))}
+        {visible.map((role) => (
+          <tr key={role.id}>
+            <td className="whitespace-nowrap font-semibold text-[#2B2B2B]">{role.name}</td>
+            <td className="min-w-60">{labels(role.permissions) || "Nothing yet"}</td>
+            <td>{role.userCount}</td>
+            <td>
+              <RowMenu
+                label={role.name}
+                actions={[
+                  { label: "Edit", onSelect: () => setEditing(role) },
+                  // A role that staff still have cannot be deleted.
+                  ...(role.userCount === 0
+                    ? [
+                        {
+                          label: "Delete",
+                          danger: true,
+                          action: deleteStaffRole,
+                          fields: { id: role.id },
+                          confirm: `Delete the role "${role.name}"? This cannot be undone.`,
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            </td>
+          </tr>
+        ))}
+      </AdminTable>
     </div>
   );
 }
